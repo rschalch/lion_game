@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Closing Time</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@400;600;700&family=Inter:wght@400;500;600&family=Pacifico&family=Yellowtail&family=Monoton&family=Tilt+Neon&family=Kaushan+Script&family=Righteous&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <canvas id="game"></canvas>
+
+  <div id="danger"></div>
+  <div id="vignette"></div>
+  <canvas id="grain" width="192" height="108"></canvas>
+  <div id="flash"></div>
+
+  <div id="hud" class="hidden">
+    <div id="objective"></div>
+    <canvas id="map" width="220" height="220"></canvas>
+    <div id="floor"></div>
+    <div id="crosshair"></div>
+    <div id="prompt"></div>
+    <div id="subs"></div>
+    <div id="toast"></div>
+    <div id="timer"></div>
+    <div id="bottom">
+      <div class="meter"><span>Stamina</span><div class="bar"><i id="stamina"></i></div></div>
+      <div class="meter"><span>Flashlight</span><div class="bar"><i id="battery"></i></div></div>
+      <div id="inventory"></div>
+    </div>
+    <div id="mode"></div>
+    <pre id="debug"></pre>
+  </div>
+
+  <div id="console" class="hidden"></div>
+
+  <div id="intro" class="screen">
+    <div class="card">
+      <h1>CLOSING TIME</h1>
+      <p class="sub">Halvorsen Galleria · Friday, 11:47 PM</p>
+      <p>Seven floors, fifteen hundred stores, eight department stores on every floor, a car park as big as the mall underneath. And tonight, one special event in the main atrium: <b>WILD NIGHTS — a live exotic animal show</b>.</p>
+      <p>You came to return a jacket, sat down in a fitting room… and fell asleep. Now the mall is dark, the shutters are down and your phone has no signal.</p>
+      <p>Your phone says 00:07. No one knows you're here.</p>
+      <div class="controls">
+        <div><kbd>W A S D</kbd> move</div><div><kbd>Mouse</kbd> look</div>
+        <div><kbd>Shift</kbd> sprint</div><div><kbd>C</kbd> crouch · <kbd>Space</kbd> jump / climb</div>
+        <div><kbd>F</kbd> flashlight</div><div><kbd>E</kbd> interact · <kbd>R</kbd> climb down</div>
+        <div><kbd>Q</kbd> throw a can (distraction)</div><div><kbd>V</kbd> camera: 1st / 3rd / top-down</div>
+        <div><kbd>G</kbd> throw raw meat (lure)</div><div><kbd>M</kbd> map</div><div><kbd>Esc</kbd> pause</div>
+      </div>
+      <p class="tip">Your flashlight shows you the way. Running is loud. Crouching behind counters hides you. Play with headphones.</p>
+      <button id="startBtn">Enter the dark</button>
+      <p class="credits">Music: Kevin MacLeod (incompetech.com), CC BY 4.0 · Animal recordings: Zagzav12, Wikimedia Commons, CC0 · Footsteps: Red Library (USC Cinema), CC0, and Eelke via freesound.org, CC BY 3.0. Full list in audio/CREDITS.md</p>
+    </div>
+  </div>
+
+  <div id="pause" class="screen hidden">
+    <div class="card small">
+      <h2>PAUSED</h2>
+      <p>It's still out there.</p>
+      <button id="resumeBtn">Resume</button>
+      <button id="restartBtn" class="ghost">Restart from the beginning</button>
+    </div>
+  </div>
+
+  <div id="end" class="screen hidden">
+    <div class="card small">
+      <h2 id="endTitle">CAUGHT</h2>
+      <p id="endText"></p>
+      <button id="retryBtn">Try again from the last checkpoint</button>
+      <button id="againBtn" class="ghost">Start over</button>
+    </div>
+  </div>
+
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>

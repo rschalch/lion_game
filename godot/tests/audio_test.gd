@@ -1,0 +1,65 @@
+extends RefCounted
+## Headless (Dummy driver) test for AudioEngine + Music: clip counts, every public method, CPU cost.
+func run(root: Node, _args: Array):
+	var fails := 0
+	var audio := AudioEngine.new(); root.add_child(audio)
+	var t0 := Time.get_ticks_usec()
+	audio.init()
+	var tInit := (Time.get_ticks_usec() - t0) / 1000.0
+	var nSfx := 0; var nSteps := 0
+	for k in audio.sfx: nSfx += audio.sfx[k].size()
+	for k in audio.steps: nSteps += audio.steps[k].size()
+	print("lion clips: %d  sfx: %d  steps: %d  (init %.0f ms)" % [audio.samples.size(), nSfx, nSteps, tInit])
+	if audio.samples.size() != 41: print("FAIL lion clip count"); fails += 1
+	if nSfx != 30: print("FAIL sfx count"); fails += 1
+	if nSteps != 43: print("FAIL step count"); fails += 1
+	t0 = Time.get_ticks_usec()
+	while not audio.synthReady: await root.get_tree().process_frame
+	print("synth rendered in background: %.0f ms, %d sounds" % [(Time.get_ticks_usec() - t0) / 1000.0, audio.synth.size()])
+	for k in audio.synth:
+		var b: Dictionary = audio.synth[k][0]
+		print("  synth %-10s x%d  len %.2fs  k %.3f" % [k, audio.synth[k].size(), b.len, b.k])
+	var music := Music.new(audio)
+	music.start()
+	print("music layers: ", music.layers.keys(), " sting: ", music.sting != null)
+	if music.layers.size() != 3 or music.sting == null: print("FAIL music"); fails += 1
+
+	audio.setListener(Vector3(0, 1.6, 0), Vector3(0, 0, -1))
+	var near := Vector3(3, 1.3, -4); var far := {"x": 60.0, "y": 1.3, "z": 10.0}
+	audio.lionOccl = 0.3
+	audio.roar(near, 1.0, true); audio.roar(far, 1.0, true); audio.roar(near, 1.5, false)
+	audio.snarl(near, 0.8); audio.growl(near, 0.6, 1.8); audio.growl(far, 0.5, 3.0); audio.huff(near, 0.85)
+	audio.sniff(near, 0.5); audio.chain(near, 0.3); audio.pant(near, 0.4); audio.thump(near, 0.4)
+	audio.scratch(near, 0.5); audio.crash(near, 0.5); audio.clank(near, 0.4); audio.canThrow(far)
+	audio.thud(near, 0.5); audio.meatLand(near); audio.feeding(near, 1.0); audio.glassBreak(near)
+	audio.shutterStrain(near, 0.6); audio.shutterOpen(near)
+	var ft = audio.fountain(Vector3(10, 1, 0))
+	for k in ["walk", "sprint", "crouch"]:
+		for s in ["tile", "store", "metal", "roof"]: audio.footstep(k, s)
+	audio.ladderRung(); audio.breath(0.2); audio.heartbeat(0.016, 0.8); audio.blip(true); audio.blip(false)
+	audio.ding(near); audio.chime(near); audio.hum(near, 3.0); audio.powerUp(); audio.flare(near)
+	var heli = audio.helicopter()
+	audio.creak(far); audio.drip(far)
+	music.setTarget({"dread": 0.75, "tension": 0.5, "chase": 1.0}); music.update(); music.stinger(); music.stinger("good")
+	if ft == null or heli == null: print("FAIL handles"); fails += 1
+	heli.setPos(Vector3(0, 40, 0)); heli.setVol(0.9)
+	print("active voices: ", audio._voices.size())
+	audio.suspend(); await root.get_tree().process_frame; audio.resume(); audio.init()
+
+	# CPU per frame of the engine with everything above playing
+	var frames := 120; var us := 0; var mus := 0
+	for i in frames:
+		audio.setListener(Vector3(sin(i * 0.05) * 5, 1.6, 0), Vector3(cos(i * 0.05), 0, -1))
+		var a := Time.get_ticks_usec()
+		audio._process(1.0 / 60.0)
+		var am := Time.get_ticks_usec(); music._process(1.0 / 60.0); music.update(); mus += Time.get_ticks_usec() - am
+		us += Time.get_ticks_usec() - a
+		await root.get_tree().process_frame
+	print("update cost: %.1f us/frame (music part %.1f) with %d voices (avg over %d frames)" % [float(us) / frames, float(mus) / frames, audio._voices.size(), frames])
+	ft.stop(); heli.stop()
+	for i in 30: await root.get_tree().process_frame
+	print("buses: ", AudioServer.bus_count, " free lion buses: ", audio._lionBusFree.size())
+	audio.queue_free()
+	await root.get_tree().process_frame
+	print("RESULT ", "OK" if fails == 0 else "FAIL (%d)" % fails)
+	return 0 if fails == 0 else 1

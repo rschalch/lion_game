@@ -1,0 +1,78 @@
+# Audio credits
+
+## Lion recordings (`audio/lion/*.mp3`)
+
+- **Source:** "Lion sound effect.wav" by Zagzav12, Wikimedia Commons (2012)
+  https://commons.wikimedia.org/wiki/File:Lion_sound_effect.wav
+- **License:** CC0 1.0 Universal (public domain dedication). Free for any use and no attribution is required, but we credit it anyway.
+- **Processing:** the original 5 min 17 s WAV was cut into 15 clips, mixed down to mono, peak-normalized to −1 dBFS with short fades, and encoded as 128 kbps MP3.
+
+| Clip | Source time (s) | Use in game |
+| --- | --- | --- |
+| roar1–roar4 | 30.2–41.8 | single roars (charge, startled by lights, death) |
+| roar_seq_a, roar_seq_b | 30.1–44.6, 47.2–57.7 | full roaring bouts (distant roars, the opening, power restored) |
+| grunts | 90.0–111.4 | the grunt series that follows a roaring bout |
+| moan1, moan2 | 60.3–86.8 | long, low growl-moans |
+| snarl1, snarl2 | 180.6–187.8 | close-range snarls (alert, stalking) |
+| growl1–growl4 | 191.1–223.0 | growls (stalking, ambient) |
+
+More clips cut from the unused parts of the same CC0 recording:
+
+| Clip | Source time (s) | Use in game |
+| --- | --- | --- |
+| snarl3, snarl4, snarl5 | 0.75–4.5, 6.1–7.45, 13.2–15.0 | snarls |
+| roar5 | 8.3–12.35 | a short snarling roar |
+| huff1–huff3 | 16.6–27.7 | rasping huffs while it charges |
+| grunts2 | 120.3–133.6 | a second grunt series after roaring bouts |
+| snarl6, snarl7 | 136.0–140.6, 173.2–178.2 | snarl bouts |
+| moan3–moan7 | 144.0–157.3 | short low moans (growl pool) |
+| growl5–growl9 | 160.2–170.3, 225–232, 241–248, 258–265 | growls and long rumbles |
+
+### Other lion recordings
+
+| Clip | Source | License |
+| --- | --- | --- |
+| roar6, roar7 | "Lion raring-sound1TamilNadu178.ogg", a captive male lion, by தகவலுழவன், Wikimedia Commons. https://commons.wikimedia.org/wiki/File:Lion_raring-sound1TamilNadu178.ogg | Public domain |
+| roar_far | "Lionroar.wav", a wild lion's roaring bout recorded at a distance, by Jonathan Growcott, Alex Lobora, Andrew Markham, Charlotte E. Searle, Johan Wahlström, Matthew Wijers and Benno I. Simmons, Wikimedia Commons. https://commons.wikimedia.org/wiki/File:Lionroar.wav | CC BY 4.0 |
+| roar8, roar9, growl10 | "Lion Roar", "Roaring Lion" and "Lion Growling" by Mike Koenig, SoundBible.com. https://soundbible.com/1282-Lion-Roar.html, https://soundbible.com/1272-Roaring-Lion.html, https://soundbible.com/1483-Lion-Growling.html | CC BY 3.0 |
+
+All were mixed to mono, high-passed (110 Hz on the windy zoo recording), peak-normalized to −1 dBFS with short fades, and encoded as 128 kbps MP3. `roar_far` is only used when the lion is more than 45 m away.
+
+The remaining small effects (breathing, sniffing, the chain, clanks, the mall room tone) are still synthesized in `src/audio.js`.
+
+## Music (`audio/music/*.mp3`)
+
+All by **Kevin MacLeod** (incompetech.com), licensed under **Creative Commons: By Attribution 4.0** (http://creativecommons.org/licenses/by/4.0/). Re-encoded to 128 kbps.
+
+| File | Track | Use in game |
+| --- | --- | --- |
+| dread.mp3 | "Lost Frontier" | exploring in the dark |
+| tension.mp3 | "Unseen Horrors" | the lion is close or stalking |
+| chase.mp3 | "Volatile Reaction" | the lion is charging |
+| sting.mp3 | "Hush" (the hit at 1:34) | the lion spots you |
+
+## Footsteps (`audio/steps/*`)
+
+| Folder | Source | License | Use in game |
+| --- | --- | --- | --- |
+| tile | "Footsteps on Hard Tile Floor" (R10-05), Red Library: Footsteps 1 (USC Cinema / Sunset Editorial), https://archive.org/details/Red_Library_Footsteps_1 | CC0 | mall corridors |
+| store | "Steady Light Steps" (R10-25), same collection | CC0 | inside stores |
+| gravel | "Walking Outside on Gravel" (R10-08), same collection | CC0 | the roof |
+| metal | "fboots on aluminum ladder 01" by Eelke (freesound 462598), via OpenGameArt "footsteps on different surfaces" | CC BY 3.0 | escalators and ladders |
+
+Individual steps were sliced automatically from the continuous recordings (onset detection), normalized, and encoded as mono MP3.
+
+## Break-in sounds (`audio/sfx/*`)
+
+Kenney "Impact Sounds" (https://kenney.nl/assets/impact-sounds), **CC0**. The `impactGlass_heavy`, `impactGlass_medium` and `impactMetal_heavy` clips are layered for smashing glass doors and forcing shutters. The `impactSoft_heavy`, `impactSoft_medium` and `impactPunch_medium` clips, slowed down, are the lion tearing at its food and a pack of raw meat hitting the floor.
+
+## Lion 3D model (`models/lion.glb`)
+
+- **Source:** "Lion" by LostBoyz2078 (LostModels2025), https://sketchfab.com/3d-models/lion-fc6eeed56f6e44048be4e6051a77c072
+- **License stated by the uploader:** CC BY-NC 4.0 (non-commercial only).
+- **Warning:** the skeleton's names (`0000_AN_NPC_MNT_Lion`, a `Saddle` bone) suggest it was extracted from a commercial game, so the uploader may not have had the right to license it. It's fine for private play-testing. Replace it before the game is shared or sold. A clean alternative is "Lion" by daniel.jibi (CC BY 4.0, https://sketchfab.com/3d-models/lion-f94d39b60c5846148b63b523c8e85ed4), which would need rigging in Blender.
+- The model's only clip is an idle loop. Walking, galloping, stalking, roaring and pouncing are driven on its skeleton by the game (`src/lion.js`).
+
+## Fonts (neon signs, via Google Fonts)
+
+Pacifico, Yellowtail, Monoton, Tilt Neon, Kaushan Script and Righteous, all under the SIL Open Font License 1.1, loaded from fonts.googleapis.com.
