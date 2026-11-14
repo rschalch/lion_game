@@ -430,6 +430,11 @@ func _button(parent: Node, text: String, ghost: bool, cb: Callable) -> Button:
 	parent.add_child(b)
 	return b
 
+## "Quit game" closes the app; a browser tab can't close itself, so the web export has no button.
+func _quitButton(row: Node) -> void:
+	if OS.has_feature("web"): return
+	_button(row, "Quit game", true, func(): get_tree().quit())
+
 func _screen(id: String, small: bool) -> VBoxContainer:
 	var s := _grad(self, Color(5 / 255.0, 8 / 255.0, 16 / 255.0, 0.72), Color(0, 0, 0, 0.94), 0.0, 1.0)
 	s.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -492,6 +497,7 @@ func _buildScreens() -> void:
 	var row := _buttons(v, false)
 	el.startBtn = _button(row, "Enter the dark", false, func(): if onStart.is_valid(): onStart.call())
 	_button(row, "Settings", true, func(): openSettings("intro"))
+	_quitButton(row)
 	_gap(v, 14)
 	var cr := _p(v, "Music: Kevin MacLeod (incompetech.com), CC BY 4.0 · Animal recordings: Zagzav12, Wikimedia Commons, CC0 · Footsteps: Red Library (USC Cinema), CC0, and Eelke via freesound.org, CC BY 3.0. Full list in audio/CREDITS.md", 10, Color("#c5ccd8"), false, 3)
 	cr.modulate.a = 0.45
@@ -505,6 +511,7 @@ func _buildScreens() -> void:
 	el.resumeBtn = _button(row, "Resume", false, func(): if onResume.is_valid(): onResume.call())
 	el.restartBtn = _button(row, "Restart from the beginning", true, func(): if onRestart.is_valid(): onRestart.call())
 	_button(row, "Settings", true, func(): openSettings("pause"))
+	_quitButton(row)
 	# a click anywhere on the pause screen resumes (except on restart)
 	el.pause.gui_input.connect(func(e):
 		if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT and onResume.is_valid(): onResume.call())
@@ -518,6 +525,7 @@ func _buildScreens() -> void:
 	row = _buttons(v, true)
 	el.retryBtn = _button(row, "Try again from the last checkpoint", false, func(): if onRetry.is_valid(): onRetry.call())
 	el.againBtn = _button(row, "Start over", true, func(): if onRestart.is_valid(): onRestart.call())
+	_quitButton(row)
 
 	# settings (Godot version only): rows are rebuilt each time the screen opens
 	v = _screen("settings", true); el.settings.visible = false
