@@ -37,8 +37,9 @@ static func decor(ctx: Dictionary, F, x: float, z: float, k: int) -> void:
 	if kind == "market": # fruit & flower stalls with awnings
 		F.box(x, 0.5, z, 4, 1.0, 2.2, M.wood, {"opaque": "low"})
 		for i in 18:
-			var mat: Material = M.fruit[_rnd(rng, M.fruit.size())]
-			_put(F, Geo.sphere(0.13, 8, 6), mat, x - 1.7 + (i % 6) * 0.68, 1.12, z - 0.6 + floori(i / 6.0) * 0.6)
+			var fruit: String = FRUIT[_rnd(rng, M.fruit.size()) % FRUIT.size()]
+			for j in 3:   # a little heap of each
+				Models.put(F, fruit, x - 1.7 + (i % 6) * 0.68 + (j - 1) * 0.12, 1.0, z - 0.6 + floori(i / 6.0) * 0.6 + (0.06 if j == 1 else -0.04), j * 2.1, {"s": 0.75, "cast": false})
 		for dx in [-1.9, 1.9]: F.box(x + dx, 1.4, z, 0.08, 2.8, 0.08, M.steel, {"collide": false})
 		F.box(x, 2.85, z, 4.4, 0.12, 2.8, M.play[k % M.play.size()], {"collide": false})
 	elif kind == "fashion": # mannequins on a round podium
@@ -276,9 +277,8 @@ static func furnish(W: Dictionary, F, f: int, x0: float, s: float, style: String
 	elif style == "tables":
 		for tx in [x0 + 3, x0 + 6, x0 + 9]:
 			for td in [4.5, 8.5]:
-				F.box(tx, 0.74, Z.call(td), 1.2, 0.06, 1.2, M.wood, {"collide": false})
-				F.box(tx, 0.37, Z.call(td), 0.12, 0.74, 0.12, M.steel, {"collide": false})
-				for cxo in [-0.85, 0.85]: F.box(tx + cxo, 0.45, Z.call(td), 0.42, 0.9, 0.42, M.kiosk, {"collide": false})
+				Models.put(F, "furniture/tableRound", tx, 0, Z.call(td), 0.0, {"w": 1.2})
+				for cxo in [-0.85, 0.85]: Models.put(F, "furniture/chairCushion", tx + cxo, 0, Z.call(td), -PI / 2 if cxo < 0 else PI / 2, {"h": 0.92})
 				var ab: Array = zr.call(td - 0.6, td + 0.6)
 				F.collider(tx - 1.05, tx + 1.05, ab[0], ab[1], 0.8, "low")
 		spots.append({"x": x0 + 4.5, "z": Z.call(6.5)}); spots.append({"x": x0 + 7.5, "z": Z.call(10.6)})
@@ -300,6 +300,8 @@ static func furnish(W: Dictionary, F, f: int, x0: float, s: float, style: String
 	else:
 		F.box(cx, 0.55, Z.call(SD - 0.7), 6, 1.1, 0.9, M.counter, {"opaque": "low"})
 		counter = {"lx": cx + (rng.next() - 0.5) * 3, "lz": Z.call(SD - 0.7)}
+	# a till on the counter, facing the shop floor
+	Models.put(F, "furniture/computerScreen", counter.lx, 1.1, counter.lz + s * 0.1, 0.0 if s > 0 else PI, {"w": 0.55, "cast": false})
 	var cp = F.pt(counter.lx, counter.lz)
 	var store := {"f": f, "cx": cx, "s": s, "counter": {"x": cp.x, "y": 1.12, "z": cp.z}, "spots": spots.map(func(p): return F.pt(p.x, p.z)), "start": style == "start", "name": name}
 	if open:
@@ -366,36 +368,40 @@ static func buildOps(W: Dictionary, F, f: int, x0: float, s: float, M: Dictionar
 	F.wander(cx, Z.call(6))
 
 # ---- props -------------------------------------------------------------------------------------
-static func bench(F, x: float, z: float, M: Dictionary, along: bool = true) -> void:
+## Indoors: a Kenney lounge sofa facing the middle of the corridor (z = 0, or x = 0 when not
+## along). Outdoors (city, park): the wooden bench built in code.
+static func bench(F, x: float, z: float, M: Dictionary, along: bool = true, outdoor: bool = false) -> void:
 	var w := 2.6 if along else 0.7
 	var d := 0.7 if along else 2.6
-	F.box(x, 0.45, z, w, 0.1, d, M.wood, {"collide": false})
-	F.box(x, 0.2, z, 2.2 if along else 0.5, 0.4, 0.5 if along else 2.2, M.steel, {"collide": false})
+	if outdoor:
+		F.box(x, 0.45, z, w, 0.1, d, M.wood, {"collide": false})
+		F.box(x, 0.2, z, 2.2 if along else 0.5, 0.4, 0.5 if along else 2.2, M.steel, {"collide": false})
+	else:
+		var ry := (0.0 if z <= 0 else PI) if along else (PI / 2 if x <= 0 else -PI / 2)
+		var tint: int = SOFA_TINTS[absi(int(x * 7 + z * 13)) % SOFA_TINTS.size()]
+		Models.put(F, "furniture/loungeSofa", x, 0, z, ry, {"w": 2.4, "tint": {"carpet": tint}})
 	F.collider(x - w / 2, x + w / 2, z - d / 2, z + d / 2, 0.5, "low")
+
+## Kenney models used by the props below
+const SOFA_TINTS := [0x5a2a30, 0x2f4a5a, 0x4a4a2a, 0x3a2a4a]   # M.sofa's colours
+const FRUIT := ["food/apple", "food/orange", "food/pear", "food/lemon", "food/tomato", "food/pineapple", "food/cabbage", "food/carrot", "food/banana"]
+const CARS := ["cars/sedan", "cars/sedan-sports", "cars/suv", "cars/suv-luxury", "cars/hatchback-sports", "cars/van", "cars/taxi", "cars/sedan", "cars/suv", "cars/hatchback-sports"]
+const TREES := ["nature/tree_default", "nature/tree_oak", "nature/tree_detailed", "nature/tree_fat"]
 
 static func planterTree(F, x: float, z: float, M: Dictionary, rng, palm: bool = false, dy: float = 0.0) -> void:
 	F.box(x, (0.9 + dy) / 2, z, 2.6, 0.9 + dy, 2.6, M.planter, {"opaque": "low"})
 	if palm:
-		_put(F, Geo.cylinder(0.14, 0.22, 5.5, 7), M.trunk, x, 3.6 + dy, z, 0, 0, 0, true)
-		for i in 7:
-			var a: float = (i / 7.0) * PI * 2 + rng.next()
-			var leaf := _mesh(Geo.cone(0.35, 3.2, 4, 1, true), M.palm, x + cos(a) * 1.1, 6.1 + dy, z + sin(a) * 1.1)
-			leaf.rotation_order = EULER_ORDER_YXZ
-			leaf.rotation = Vector3(PI / 2 - 0.5, -a + PI / 2, 0)
-			Geo.set_cast(leaf); F.add(leaf)
+		var a := 0.0
+		for i in 7: a += rng.next()   # same random draws as the old 7 hand-built leaves
+		Models.put(F, "nature/tree_palmDetailedTall" if int(a * 10) % 2 == 0 else "nature/tree_palmTall", x, 0.9 + dy, z, a * 2.0, {"h": 6.6})
 	else:
-		var bush := _mesh(Geo.icosahedron(1.25, 1), M.plant, x, 1.7 + dy, z)
-		bush.scale = Vector3(1, 0.85, 1); Geo.set_cast(bush); F.add(bush)
+		Models.put(F, "nature/plant_bushDetailed", x, 0.9 + dy, z, x * 0.37 + z, {"w": 2.5, "cast": true})
 
 static func tree(F, x: float, z: float, M: Dictionary, rng) -> void:
 	F.box(x, 0.3, z, 3.2, 0.6, 3.2, M.stone, {"opaque": "low"})
-	_put(F, Geo.cylinder(0.2, 0.3, 3.6, 7), M.trunk, x, 2.4, z, 0, 0, 0, true)
-	for i in 4:
-		var r: float = 1.3 + rng.next() * 0.6
-		var px: float = x + (rng.next() - 0.5) * 1.6
-		var py: float = 4.4 + rng.next() * 1.2
-		var pz: float = z + (rng.next() - 0.5) * 1.6
-		_put(F, Geo.icosahedron(r, 1), M.plant, px, py, pz, 0, 0, 0, true)
+	var v := 0.0
+	for i in 16: v += rng.next()   # same random draws as the old 4 leaf clumps
+	Models.put(F, TREES[int(v * 5) % TREES.size()], x, 0.6, z, v * 3.0, {"h": 5.6 + fmod(v, 1.0) * 1.4})
 
 static func kiosk(F, x: float, z: float, M: Dictionary) -> void:
 	F.box(x, 1.2, z, 3.6, 2.4, 2.4, M.kiosk)
@@ -406,16 +412,13 @@ static func sofa(F, x: float, z: float, M: Dictionary, rng, ry: float = 0.0) -> 
 	var along := absf(sin(ry)) < 0.5
 	var w := 2.4 if along else 0.95
 	var d := 0.95 if along else 2.4
-	F.box(x, 0.25, z, w, 0.5, d, mat, {"opaque": "low"})
-	var bx := 0.0 if along else (-0.38 if cos(ry - PI / 2) > 0 else 0.38)
-	var bz := (-0.38 if cos(ry) > 0 else 0.38) if along else 0.0
-	F.box(x + bx, 0.75, z + bz, 2.4 if along else 0.2, 0.5, 0.2 if along else 2.4, mat, {"collide": false})
+	F.box(x, 0.25, z, w, 0.5, d, mat, {"opaque": "low", "visible": false})
+	Models.put(F, "furniture/loungeSofa", x, 0, z, ry, {"w": 2.4, "tint": {"carpet": (mat as StandardMaterial3D).albedo_color}})
 
 static func cafeTable(F, x: float, z: float, M: Dictionary, rng) -> void:
-	F.box(x, 0.74, z, 1.0, 0.05, 1.0, M.wood, {"collide": false})
-	F.box(x, 0.37, z, 0.1, 0.74, 0.1, M.steel, {"collide": false})
+	Models.put(F, "furniture/tableRound", x, 0, z, 0.0, {"w": 1.1})
 	for e in [[0.8, 0], [-0.8, 0], [0, 0.8], [0, -0.8]]:
-		if rng.next() < 0.8: F.box(x + e[0], 0.45, z + e[1], 0.42, 0.9, 0.42, M.metal, {"collide": false})
+		if rng.next() < 0.8: Models.put(F, "furniture/chairCushion", x + e[0], 0, z + e[1], atan2(-e[0], -e[1]), {"h": 0.92})
 	F.collider(x - 1.0, x + 1.0, z - 1.0, z + 1.0, 0.8, "low")
 
 # ---- fountains ---------------------------------------------------------------------------------
@@ -887,68 +890,15 @@ static func buildParking(W: Dictionary, M: Dictionary, rng, edges: Array) -> voi
 		x += 22
 
 # ---- cars ---------------------------------------------------------------------------------------
-static func WHEEL() -> Geo: return Geo.cylinder(0.33, 0.33, 0.24, 14)
-static func HUB() -> Geo: return Geo.cylinder(0.2, 0.2, 0.25, 10)
-static var CAR_GEO = null
-## A car: a rounded body extruded from a side profile, a glasshouse on top, lamps front and back.
-## Length runs along z (front at +z), 1.8 m wide. Shared geometry; it's merged per material anyway.
-static func carGeo() -> Dictionary:
-	if CAR_GEO != null: return CAR_GEO
-	var ext := func(pts: Array, w: float, bevel: float) -> Geo:
-		var outline := PackedVector2Array()
-		for p in pts: outline.append(Vector2(p[0], p[1]))
-		# Three's bevel grows the outline by bevelSize; Geo.extrude insets the caps instead, so
-		# grow the profile first to get the same outer size
-		var grown := Geometry2D.offset_polygon(outline, bevel, Geometry2D.JOIN_MITER)
-		if grown.size() > 0: outline = grown[0]
-		var depth := w - bevel * 2
-		var g := Geo.extrude(outline, depth, bevel, bevel)
-		# translate(0, 0, -depth / 2), then rotateY(-PI / 2): profile x -> world +z (front), extrusion -> width
-		var t := Transform3D(Basis(Vector3.UP, -PI / 2), Vector3.ZERO) * Transform3D(Basis(), Vector3(0, 0, -depth / 2))
-		return g.transformed(t)
-	# side profile, x = along the car (front +), y = height
-	var body := [[-2.12, 0.34], [2.08, 0.34], [2.15, 0.55], [2.1, 0.78], [1.95, 0.86], [1.0, 0.98], [-1.25, 1.0], [-2.0, 0.95], [-2.15, 0.8]]
-	var cabin := [[-1.28, 0.97], [1.02, 0.97], [0.5, 1.42], [-0.95, 1.45], [-1.3, 1.08]]
-	CAR_GEO = {
-		"body": ext.call(body, 1.8, 0.07),
-		"cabin": ext.call(cabin, 1.62, 0.05),
-		"roof": ext.call([[-0.9, 1.43], [0.45, 1.41], [0.42, 1.47], [-0.88, 1.49]], 1.5, 0.03),
-		"head": Geo.box(0.42, 0.13, 0.05),
-		"tail": Geo.box(0.4, 0.12, 0.05),
-		"grille": Geo.box(0.9, 0.16, 0.04),
-		"bumper": Geo.box(1.84, 0.16, 0.12),
-	}
-	return CAR_GEO
-
-static var CAR_LAMPS = null
 static func car(B: FloorBuilder, x: float, z: float, ry: float, M: Dictionary, rng) -> void:
-	var mat: Material = M.cars[_rnd(rng, M.cars.size())]
+	var ci := _rnd(rng, M.cars.size())
+	var mat: Material = M.cars[ci]
 	var F := Frame.new(B, x, z, (1 if ry != 0.0 else 0) + (2 if rng.next() < 0.5 else 0))
-	var G := carGeo()
-	if CAR_LAMPS == null: CAR_LAMPS = {
-		"head": Mat.std({"color": 0xd8dde0, "roughness": 0.1, "metalness": 0.2, "emissive": 0x1a1c1e}),
-		"tail": Mat.std({"color": 0x5a0a0a, "roughness": 0.2, "emissive": 0x160202}),
-		"trim": Mat.std({"color": 0x18191b, "roughness": 0.55, "metalness": 0.3}),
-	}
-	var L: Dictionary = CAR_LAMPS
-	F.geo(G.body, mat, 0, 0, 0)
-	F.geo(G.cabin, M.carGlass, 0, 0, 0)
-	F.geo(G.roof, mat, 0, 0, 0)
-	for s in [-1, 1]:
-		F.geo(G.head, L.head, s * 0.62, 0.72, 2.12)
-		F.geo(G.tail, L.tail, s * 0.64, 0.82, -2.13)
-	F.geo(G.grille, L.trim, 0, 0.62, 2.14)
-	F.geo(G.bumper, L.trim, 0, 0.4, 2.12)
-	F.geo(G.bumper, L.trim, 0, 0.42, -2.14)
+	# ~2000 triangles each and there are hundreds: no shadow pass for them
+	Models.put(F, CARS[(ci * 3 + absi(int(x * 0.7 + z * 1.3))) % CARS.size()], 0, 0, 0, 0.0, {"d": 4.3, "cast": false})
 	# colliders as before: the body, and the cabin you can climb onto
 	F.box(0, 0.62, 0, 1.8, 0.7, 4.3, mat, {"opaque": "low", "visible": false})
 	F.box(0, 1.2, -0.2, 1.6, 0.55, 2.3, M.carGlass, {"opaque": "low", "visible": false})
-	var wheel := WHEEL()
-	var hub := HUB()
-	for e in [[-0.82, 1.35], [0.82, 1.35], [-0.82, -1.35], [0.82, -1.35]]:
-		var dx: float = e[0]
-		_put(F, wheel, M.tyre, dx, 0.33, e[1], 0, 0, PI / 2)
-		_put(F, hub, M.steel, dx + signf(dx) * 0.01, 0.33, e[1], 0, 0, PI / 2)
 
 # ---- escalators ---------------------------------------------------------------------------------
 static func buildEscalators(W: Dictionary, M: Dictionary) -> void:

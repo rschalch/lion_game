@@ -214,7 +214,7 @@ func makePickup(type: String, f: int, x: float, y: float, z: float) -> void:
 		body.rotation.z = PI / 2; g.add_child(body)
 		var s := _glowSprite(0xffe8a0, 0.5); _sprite_scale(s, 0.7); s.position.x = 0.2; g.add_child(s)
 	elif type == "meat":
-		g.add_child(meatMesh())
+		var m := Models.node("food/meat-raw", {"w": 0.34}); m.position.y = -0.03; g.add_child(m)
 		var s := _glowSprite(0xff6a5a, 0.22); _sprite_scale(s, 0.6); g.add_child(s)
 	elif type == "map":
 		var tex: Texture2D = hud.floorMapTexture(0)
@@ -224,7 +224,7 @@ func makePickup(type: String, f: int, x: float, y: float, z: float) -> void:
 		fr.position.x = -0.03; g.add_child(fr)
 		var s := _glowSprite(0xffe0a0, 0.25); _sprite_scale(s, 1.6); s.position.x = 0.1; g.add_child(s)
 	else:
-		g.add_child(Geo.mesh_node(Geo.cylinder(0.035, 0.035, 0.12, 10), Mat.std({"color": 0xaa2222, "metalness": 0.7, "roughness": 0.35})))
+		var c := Models.node("food/soda-can", {"h": 0.13}); c.position.y = -0.06; g.add_child(c)
 		var s := _glowSprite(0xffffff, 0.18); _sprite_scale(s, 0.35); g.add_child(s)
 	g.position = Vector3(x, f * C.H + y + 0.1, z)
 	add_child(g)

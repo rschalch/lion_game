@@ -656,7 +656,8 @@ static func clutter(ctx: Dictionary, F: Frame, o: Dictionary, passage: Callable)
 		elif k < 0.45: # a bin against the storefront
 			var bz: float = side * (SC - 0.8)
 			if not free.call(lx, bz, 0.5): continue
-			F.box(lx, 0.5, bz, 0.6, 1.0, 0.6, M.bin, {"opaque": "low"}); F.box(lx, 1.02, bz, 0.64, 0.05, 0.64, M.steel, {"collide": false})
+			F.box(lx, 0.5, bz, 0.6, 1.0, 0.6, M.bin, {"opaque": "low", "visible": false})
+			Models.put(F, "furniture/trashcan", lx, 0, bz, 0.0 if side < 0 else PI, {"h": 1.0})
 		elif k < 0.6 and o.big: # vending machine against a storefront pillar
 			var vx := roundf(lx / SW) * SW + 1.3
 			var vz: float = side * (SC - 0.9)

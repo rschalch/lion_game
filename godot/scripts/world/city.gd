@@ -267,7 +267,7 @@ static func buildCity(W: Dictionary, M: Dictionary, rng, root: Node3D, edges: Ar
 		while u <= CITY.road0 - 30:
 			if not nearCross(u, C.CROSS_HW + 4):
 				var p := sp(q, CITY.blk0 - 0.9, u + 7)
-				WP.bench(F, p.x, p.z, M, q % 2 == 1)
+				WP.bench(F, p.x, p.z, M, q % 2 == 1, true)
 			u += 57
 	# the bus stop opposite the main entrance (West side), with a bus that never left
 	if true:
@@ -284,7 +284,7 @@ static func buildCity(W: Dictionary, M: Dictionary, rng, root: Node3D, edges: Ar
 		B.box(s.x, 2.55, s.z, 2.0, 0.08, 5.2, M.frame, {"collide": false, "cast": false})
 		B.box(s.x + 0.85, 1.3, s.z - 2.2, 0.15, 2.0, 1.2, Cm.ad, {"collide": false, "cast": false})
 		B.collider(s.x + 0.8, s.x + 1.0, s.z - 2.6, s.z + 2.6, 2.6, false)
-		WP.bench(F, s.x + 0.35, s.z + 0.6, M, false)
+		WP.bench(F, s.x + 0.35, s.z + 0.6, M, false, true)
 		W.lightSources.append({"f": C.GROUND, "x": s.x + 0.4, "y": C.GROUND * C.H + 1.4, "z": s.z - 2.2, "color": Mat.col(0xcfe0ff), "intensity": 5, "distance": 7, "on": true})
 
 	# ---------------------------------------------------------------- the mall's car parks, the park
@@ -719,7 +719,7 @@ static func park(W: Dictionary, B: FloorBuilder, F: Frame, Cm: Dictionary, M: Di
 			var u: float = -be[1] + 30
 			while u <= be[1] - 30:
 				if not nearCross(u, 8):
-					var p := sp(q, be[0], u); WP.bench(F, p.x, p.z, M, q % 2 == 1)
+					var p := sp(q, be[0], u); WP.bench(F, p.x, p.z, M, q % 2 == 1, true)
 				u += 41
 		# a hedge between the park and the boulevard, with gaps at the paths
 		var uh: float = -C.CITY.side0 + 6
@@ -764,7 +764,7 @@ static func park(W: Dictionary, B: FloorBuilder, F: Frame, Cm: Dictionary, M: Di
 				B.collider(p.x - 1.7, p.x + 1.7, p.z - 1.7, p.z + 1.7, 14, true)
 			for i in 4:
 				var a := (i / 4.0) * TAU + PI / 4
-				WP.bench(F, p.x + cos(a) * 11, p.z + sin(a) * 11, M, absf(cos(a + PI / 4)) < 0.5)
+				WP.bench(F, p.x + cos(a) * 11, p.z + sin(a) * 11, M, absf(cos(a + PI / 4)) < 0.5, true)
 			feats.append({"q": q, "r": mid, "u": 0.0, "rad": 17.0})
 	# groves and meadows: tree density follows a slow wave over the park
 	var leaf := [M.plant, Cm.leaf2]

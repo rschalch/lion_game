@@ -35,6 +35,7 @@ The mall is generated from code at start-up, which takes about 6 s. Store signs 
   - Low props aren't drawn beyond 260 m, where the fog has already hidden them.
 - **Sound:** the same recordings. Godot's reverb replaces the browser's convolution reverb, and panning is plain stereo instead of HRTF.
 - **Wayfinding signs:** a backlit direction sign hangs at the mouth of each wing where it meets the Grand Atrium, on every floor. It shows the floor and wing (for example "LEVEL 2 · WEST WING") and where each direction leads: the court, the atrium with the elevator and escalators, the main entrance, Operations and the roof access (`scripts/world/wayfinding.gd`).
+- **Props:** low-poly models from Kenney's CC0 packs (furniture, nature, cars, food) replace the hand-built props: lounge sofas, palms and bushes in the planters, park trees, café tables and chairs, fruit on the market stalls, bins, tills, the cars, and the meat and can pickups. They're merged into the floor batches like the rest of the mall, so they add no draw calls (`scripts/world/models.gd`, credits in `assets/models/kenney/CREDITS.md`).
 - **Pathfinding:** the lion's pathfinding uses Godot's native A* (`AStarGrid2D`). It is faster than the browser version and finds the same paths.
 
 ## Code
