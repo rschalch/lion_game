@@ -71,6 +71,7 @@ Kenney "Impact Sounds" (https://kenney.nl/assets/impact-sounds), **CC0**. The `i
 - **Source:** "Lion" by LostBoyz2078 (LostModels2025), https://sketchfab.com/3d-models/lion-fc6eeed56f6e44048be4e6051a77c072
 - **License stated by the uploader:** CC BY-NC 4.0 (non-commercial only).
 - **Warning:** the skeleton's names (`0000_AN_NPC_MNT_Lion`, a `Saddle` bone) suggest it was extracted from a commercial game, so the uploader may not have had the right to license it. It's fine for private play-testing. Replace it before the game is shared or sold. A clean alternative is "Lion" by daniel.jibi (CC BY 4.0, https://sketchfab.com/3d-models/lion-f94d39b60c5846148b63b523c8e85ed4), which would need rigging in Blender.
+- `lion_v2.glb` is a modified copy of this model (subdivided, new eyes, eyelids, face bones and clips; built by `models/lion_v2/build/`). It is a derivative, so the same license and the same warning apply to it.
 - The model's only clip is an idle loop. Walking, galloping, stalking, roaring and pouncing are driven on its skeleton by the game (`src/lion.js`).
 
 ## Fonts (neon signs, via Google Fonts)

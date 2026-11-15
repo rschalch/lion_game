@@ -8,6 +8,8 @@ extends RefCounted
 ##   graphics:   "auto" | 0 (High) | 1 (Medium) | 2 (Low)
 ##   vsync:      true | false
 ##   grain:      film-grain overlay (off by default)
+##   relief:     normal + roughness maps baked from tiled textures (off by default; takes effect
+##               on the next start or restart)
 
 const PATH := "user://settings.cfg"
 const HEIGHTS := [2160, 1800, 1440, 1200, 1080, 900, 768, 720, 540]
@@ -17,6 +19,7 @@ var resolution := 0
 var graphics = "auto"
 var vsync := true
 var grain := false
+var relief := false
 var hud: Hud   # set by main, for the grain overlay
 var quality: Quality
 
@@ -24,11 +27,17 @@ func _init(quality_: Quality) -> void:
 	quality = quality_
 	var cf := ConfigFile.new()
 	if cf.load(PATH) == OK:
-		display = cf.get_value("video", "display", display)
-		resolution = cf.get_value("video", "resolution", resolution)
-		graphics = cf.get_value("video", "graphics", graphics)
-		vsync = cf.get_value("video", "vsync", vsync)
-		grain = cf.get_value("video", "grain", grain)
+		# the file can be hand-edited: anything of the wrong type or out of range keeps the default
+		var d = cf.get_value("video", "display", display)
+		if d is String and d in ["fullscreen", "windowed"]: display = d
+		var r = cf.get_value("video", "resolution", resolution)
+		if (r is int or r is float) and r >= 0: resolution = int(r)
+		var g = cf.get_value("video", "graphics", graphics)
+		if g is String and g == "auto": graphics = g
+		elif (g is int or g is float) and int(g) >= 0 and int(g) < Quality.QUALITY.size(): graphics = int(g)
+		for k in ["vsync", "grain", "relief"]:
+			var b = cf.get_value("video", k, get(k))
+			if b is bool: set(k, b)
 
 func save() -> void:
 	var cf := ConfigFile.new()
@@ -37,6 +46,7 @@ func save() -> void:
 	cf.set_value("video", "graphics", graphics)
 	cf.set_value("video", "vsync", vsync)
 	cf.set_value("video", "grain", grain)
+	cf.set_value("video", "relief", relief)
 	cf.save(PATH)
 
 ## Called first thing in main (before the ~6 s mall build), so the game opens full screen.
@@ -54,10 +64,11 @@ func apply() -> void:
 			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
 	elif mode == DisplayServer.WINDOW_MODE_FULLSCREEN or mode == DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN:
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
-		var scr := DisplayServer.screen_get_usable_rect()
-		var sz := Vector2i(int(scr.size.x * 0.8), int(scr.size.x * 0.8 * 9 / 16))
-		DisplayServer.window_set_size(sz)
-		DisplayServer.window_set_position(scr.position + (scr.size - sz) / 2)
+		_sizeWindow()
+		# macOS animates out of full screen and can drop a resize made during the animation:
+		# size it again once the transition is over
+		var tree := Engine.get_main_loop() as SceneTree
+		if tree: tree.create_timer(0.8, true, false, true).timeout.connect(_sizeWindow)
 	if hud: hud.el.grain.visible = grain
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if vsync else DisplayServer.VSYNC_DISABLED)
 	if graphics is String:
@@ -65,6 +76,25 @@ func apply() -> void:
 	else:
 		quality.auto = false; quality.level = int(graphics)
 	applyResolution()
+
+## A 16:9 window at most 80 % of the usable screen in both directions (ultrawide screens are
+## limited by their height).
+static func windowSize(usable: Vector2i) -> Vector2i:
+	var w := minf(usable.x * 0.8, usable.y * 0.8 * 16.0 / 9.0)
+	return Vector2i(int(w), int(w * 9.0 / 16.0))
+
+func _sizeWindow() -> void:
+	if display != "windowed" or DisplayServer.window_get_mode() != DisplayServer.WINDOW_MODE_WINDOWED: return
+	var scr := DisplayServer.screen_get_usable_rect()
+	var sz := windowSize(scr.size)
+	DisplayServer.window_set_size(sz)
+	DisplayServer.window_set_position(scr.position + (scr.size - sz) / 2)
+
+## P during play steps the quality level: keep the setting in step (and saved), or the next
+## change in the settings screen would put the old one back.
+func syncFromQuality() -> void:
+	graphics = "auto" if quality.auto else quality.level
+	save()
 
 ## The render scale for the chosen resolution; called again whenever the window changes size.
 func applyResolution() -> void:
@@ -76,6 +106,7 @@ func applyResolution() -> void:
 func displayChoices() -> Array: return [["Full screen", "fullscreen"], ["Window", "windowed"]]
 func graphicsChoices() -> Array: return [["Auto (adapts to keep 60 fps)", "auto"], ["High", 0], ["Medium", 1], ["Low", 2]]
 func grainChoices() -> Array: return [["Off", false], ["On", true]]
+func reliefChoices() -> Array: return [["Off", false], ["On (after a restart)", true]]
 func vsyncChoices() -> Array: return [["On", true], ["Off", false]]
 func resolutionChoices() -> Array:
 	var ws := DisplayServer.window_get_size()
@@ -94,6 +125,7 @@ func current(key: String):
 		"graphics": return "auto" if quality.auto else quality.level
 		"vsync": return vsync
 		"grain": return grain
+		"relief": return relief
 	return null
 
 func set_value(key: String, v) -> void:
@@ -105,5 +137,6 @@ func set_value(key: String, v) -> void:
 			if v is String: quality.level = 0   # auto starts again from High
 		"vsync": vsync = v
 		"grain": grain = v
+		"relief": relief = v
 	apply()
 	save()

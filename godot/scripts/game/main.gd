@@ -23,19 +23,38 @@ var settings: Settings
 var player: Player
 var rig: CameraRig
 var lion: Lion
+var puzzles: Puzzles
 
-var G := {
+## Story steps. 1-12 walk through the ten puzzles (scripts/game/puzzles.gd); see refreshStep().
+const ST_FUSES := 2
+const ST_ROOF := 9
+const ST_FLARE := 12
+const ST_SURVIVE := 13
+const ST_PAD := 14
+
+const G0 := {
 	"phase": "intro", "time": 0.0, "step": 0, "debug": false,
 	"power": false, "elevatorOn": false, "radioDone": false, "inserted": 0,
 	"camCooldown": 0.0, "paCooldown": 0.0, "camInfo": "", "lionTrackT": 0.0,
 	"surviveT": 0.0, "checkpoint": {}, "deathT": 0.0, "deaths": 0, "wonT": 0.0,
-	"fuseFloors": [], "ambT": 8.0, "hasMap": false, "pro": {"stage": 0, "t": 0.0, "cage": false, "total": 0.0, "crash": false},
+	"fuseFloors": [], "ambT": 8.0, "hasMap": false, "pro": {"stage": 0, "t": 0.0, "cage": false, "total": 0.0, "left": 110.0, "lunges": 0, "second": false},
 	"consoleUnlock": false, "heliT": 0.0, "flareT": 0.0, "forceT": 0.0, "strainT": 0.0, "landT": 0.0,
-	"heardFeed": false, "triedEntrance": false, "meatHint": false, "opsSeen": false, "wentOut": false, "sawCordon": false,
+	"heardFeed": false, "triedEntrance": false, "meatHint": false, "opsSeen": false, "wentOut": false, "sawCordon": false, "inOps": false, "reachedRoof": false,
 }
+var G: Dictionary = G0.duplicate(true)   # the run's state (G0: how every run starts)
 var pickups: Array = []
+var _remainsNodes: Array = []            # blood pools left where it fed (freed on restart)
+var _hatchLid0 := 0.0                    # the hatch lid's closed angle
+var _foodLeft: Array = []                # each food spot's scraps at closing time
+## Lookups by floor and place, built once (P4: these used to scan every zone, door and pickup
+## in the mall every frame).
+var _zoneHash := SpatialHash.new(16.0)    # world.litZones, by reach
+var _doorHash := SpatialHash.new(16.0)    # world.doors, by the reach of the "force it" prompt
+var _pickupHash := SpatialHash.new(8.0)   # pickups, by the reach of "take it"
+var _pickupsOn := {}                      # f -> pickups on that floor (the spin)
+var _raising: Array = []                  # shutters still rolling up
+var _flickerNeon: Array = []              # world.neonMats that flicker
 var projectiles: Array = []
-var shards: Array = []
 var rings: Array = []
 var thrownMeat: Array
 var meatMats: Dictionary
@@ -64,8 +83,11 @@ func _ready() -> void:
 	quality.onChange = func(name): if hud: hud.toast("Graphics lowered to %s to keep the frame rate up (P to change)" % name)
 
 	var t0 := Time.get_ticks_msec()
+	FloorBuilder.ranged.clear()   # static: the previous run's nodes are gone
 	world = World.buildWorld(self)
-	Gfx.enhanceMaterials(self)
+	# the escape puzzles' props: built now so their colliders go into the floors' collider sets
+	puzzles = Puzzles.new(self)
+	puzzles.buildProps(world)
 	var t1 := Time.get_ticks_msec()
 	world.litFloors = []
 	for i in C.ROOF + 1: world.litFloors.append(false)
@@ -85,6 +107,9 @@ func _ready() -> void:
 			exits.append({"x": d.x, "z": d.z, "n": d.n, "open": func(): return dd.broken})
 	navs[C.GROUND].setRegions(func(x, z): return 2 if C.outdoors(x, z) else 1, exits)
 	print("mall built in %d ms, nav grids in %d ms" % [t1 - t0, Time.get_ticks_msec() - t1])
+	for z in world.litZones: _zoneHash.insert(z, z.f, z.x, z.z, z.r)
+	for d in world.doors: _doorHash.insert(d, d.f, d.x, d.z, d.width / 2 + 1.9)
+	_flickerNeon = world.neonMats.filter(func(n): return n.get("flicker", false))
 
 	# ---------------------------------------------------------------- lights
 	flashlight = gfx.flashlight
@@ -118,6 +143,7 @@ func _ready() -> void:
 	player = Player.new(C.START)
 	add_child(player.body)
 	rig = CameraRig.new(camera, world)
+	rig.colliderSets = floorColliders
 	hud.mode(rig.mode)
 
 	meatMats = {
@@ -125,20 +151,9 @@ func _ready() -> void:
 		"meat": Mat.std({"color": 0x9a1e22, "roughness": 0.45, "emissive": 0x2a0000}),
 		"fat": Mat.std({"color": 0xf0d8c8, "roughness": 0.6}),
 	}
-	lion = Lion.new(self, world, navs, audio, music, {
-		"onFirstSpotted": func():
-			music.stinger()
-			hud.say([["you", "It saw me. It <b>knows</b> I'm here."], ["you", "Break line of sight. Crouch. Stay out of the light."]]),
-		"onKill": func(): startDeath(),
-		"onMeatEaten": func(m): if is_instance_valid(m.mesh): m.mesh.queue_free(),
-		"onRemains": func(o): _remains(o),
-		"onFeed": func(l, _F):
-			if G.heardFeed or player.floor != l.floor or l.dist > 45: return
-			G.heardFeed = true
-			later(2.5, func(): hud.say([["you", "That sound… tearing. Wet. It's <b>eating</b>."], ["you", "Whatever it found, it's busy with it. Now's my chance to slip past."]])),
-	})
-	lion.dormant = true
-	thrownMeat = lion.meats
+	lion = _newLion()
+	_hatchLid0 = world.hatch.lid.rotation.x
+	_foodLeft = world.foodSpots.map(func(sp): return sp.left)
 	_placePickups()
 	opsDoor = {"f": C.OPS.f, "x": C.OPS.door.x, "z": C.OPS.door.z}
 	heli = _makeHeli()
@@ -151,17 +166,56 @@ func _ready() -> void:
 	hud.onStart = func(): _start()
 	hud.onResume = func(): input.lock()
 	hud.onRetry = func(): respawn()
-	hud.onRestart = func(): get_tree().reload_current_scene()
+	hud.onRestart = func(): restartGame()
 	# first frame: show the intro behind the overlay
 	rig.update(player, 0.016)
 	_finalize_textures.call_deferred()
 
+## The lion (a new one on every restart: its hunt state, model and memory all start over).
+func _newLion() -> Lion:
+	var ln := Lion.new(self, world, navs, audio, music, {
+		"onFirstSpotted": func():
+			music.stinger()
+			hud.say([["you", "It saw me. It <b>knows</b> I'm here."], ["you", "Break line of sight. Crouch. Stay out of the light."]]),
+		"onKill": func(): startDeath(),
+		"onMeatEaten": func(m): if is_instance_valid(m.mesh): m.mesh.queue_free(),
+		"onRemains": func(o): _remains(o),
+		"onCageLunge": func(_d): _cageLunge(),
+		"onFeed": func(l, _F):
+			if G.heardFeed or player.floor != l.floor or l.dist > 45: return
+			G.heardFeed = true
+			later(2.5, func(): hud.say([["you", "That sound… tearing. Wet. It's <b>eating</b>."], ["you", "Whatever it found, it's busy with it. Now's my chance to slip past."]])),
+	})
+	ln.cageIn(world.cage)
+	thrownMeat = ln.meats
+	return ln
+
 func _finalize_textures() -> void:
 	for i in 3: await get_tree().process_frame
-	Tex.finalize()
+	await Tex.finalize()
+	# relief maps are baked from the drawn textures, so only once they are all done
+	if settings and settings.relief and is_inside_tree(): Gfx.enhanceMaterials(self)
 
+## The nav search pool is static: drop this run's grids, or every restart leaks them.
+func _exit_tree() -> void:
+	NavGrid.releasePool()
+
+## Delayed calls run on game time: they wait while paused and on the end screens, and a respawn
+## drops the ones still pending (lines and sounds meant for the life that just ended).
+var _timers: Array = []
 func later(sec: float, fn: Callable) -> void:
-	get_tree().create_timer(sec, false).timeout.connect(fn)
+	_timers.append({"t": sec, "fn": fn})
+
+func _tickTimers(dt: float) -> void:
+	if _timers.is_empty(): return
+	var due: Array = []
+	for i in range(_timers.size() - 1, -1, -1):
+		var tm: Dictionary = _timers[i]
+		tm.t -= dt
+		if tm.t <= 0: due.append(tm.fn); _timers.remove_at(i)
+	due.reverse()
+	for fn in due:
+		if fn.is_valid(): fn.call()
 
 # ------------------------------------------------------------------ pickups
 func meatMesh() -> Node3D:
@@ -216,6 +270,10 @@ func makePickup(type: String, f: int, x: float, y: float, z: float) -> void:
 	elif type == "meat":
 		var m := Models.node("food/meat-raw", {"w": 0.34}); m.position.y = -0.03; g.add_child(m)
 		var s := _glowSprite(0xff6a5a, 0.22); _sprite_scale(s, 0.6); g.add_child(s)
+	elif type == "note":
+		var paper := Geo.mesh_node(Geo.box(0.16, 0.004, 0.11), Mat.std({"color": 0xe8e2d4, "roughness": 0.9, "emissive": 0x302a20}))
+		paper.rotation.y = 0.4; g.add_child(paper)
+		var s := _glowSprite(0xfff0c0, 0.3); _sprite_scale(s, 0.45); g.add_child(s)
 	elif type == "map":
 		var tex: Texture2D = hud.floorMapTexture(0)
 		var board := Geo.mesh_node(Geo.plane(1.5, 0.62), Mat.std({"map": tex, "emissive": 0xffffff, "emissiveMap": tex, "emissiveIntensity": 0.25}))
@@ -228,7 +286,11 @@ func makePickup(type: String, f: int, x: float, y: float, z: float) -> void:
 		var s := _glowSprite(0xffffff, 0.18); _sprite_scale(s, 0.35); g.add_child(s)
 	g.position = Vector3(x, f * C.H + y + 0.1, z)
 	add_child(g)
-	pickups.append({"type": type, "f": f, "x": x, "z": z, "y": f * C.H + y + 0.1, "mesh": g, "taken": false})
+	var p := {"type": type, "f": f, "x": x, "z": z, "y": f * C.H + y + 0.1, "mesh": g, "taken": false}
+	pickups.append(p)
+	_pickupHash.insert(p, f, x, z, 1.6)
+	if not _pickupsOn.has(f): _pickupsOn[f] = []
+	if type != "map": _pickupsOn[f].append(p)
 
 func _placePickups() -> void:
 	var stores: Array = world.openStores.filter(func(s): return not s.get("start", false))
@@ -263,6 +325,8 @@ func _placePickups() -> void:
 	var ms: Array = U.shuffle(world.meatStores.duplicate())
 	var picks: Array = ms.filter(func(s): return s.f == C.GROUND).slice(0, 3) + ms.filter(func(s): return s.f != C.GROUND).slice(0, 3)
 	for st in picks: makePickup("meat", st.f, st.counter.x + U.rand(-0.5, 0.5), st.counter.y, st.counter.z)
+	# the torn safe combination: three scraps on three floors (not the fuse floors when possible)
+	puzzles.placeNotes(stores, G.fuseFloors)
 
 func _remains(o: Dictionary) -> void:
 	# blood pool + torn meat: it stays, so you can tell where it has been feeding
@@ -279,6 +343,7 @@ func _remains(o: Dictionary) -> void:
 		var bone := Geo.mesh_node(Geo.cylinder(0.03, 0.03, 0.5, 6), meatMats.fat)
 		bone.rotation.z = PI / 2; bone.rotation.y = U.rand(0, 3); bone.position.y = 0.04; g.add_child(bone)
 	g.position = Vector3(o.x, o.f * C.H, o.z); add_child(g)
+	_remainsNodes.append(g)
 
 # ------------------------------------------------------------------ elevator
 func elevUpdate(dt: float) -> void:
@@ -331,6 +396,8 @@ func elevCall(f: int) -> void:
 # ------------------------------------------------------------------ noise
 func emitNoise(f: int, x: float, z: float, radius: float) -> void:
 	lion.hearNoise(f, x, z, radius)
+	if lion.cage != null and f == world.cage.f and U.hypot(x - world.cage.x, z - world.cage.z) < radius:
+		G.pro.left -= radius * 0.6 # every noise it hears works it up against the door
 	if rig.mode == "top" and f == player.floor:
 		var m := Geo.mesh_node(Geo.ring(0.92, 1, 40), Mat.basic({"color": 0xffffff, "transparent": true, "opacity": 0.4, "depthWrite": false}))
 		m.rotation.x = -PI / 2; m.position = Vector3(x, f * C.H + 0.06, z); add_child(m)
@@ -431,37 +498,49 @@ func setStep(s: int) -> void:
 func objectiveText() -> String:
 	match G.step:
 		0: return "Find a way out. Try the <b>main entrance</b> — Ground Floor, west end."
-		1: return "Reach the <b>Operations Room</b> — Level 2, west wing (north side)."
 		2:
 			var left: int = 3 - G.inserted - player.fuses
 			if left > 0:
 				var fl := ", ".join(G.fuseFloors.map(func(f): return C.FLOOR_SHORT[f]))
 				return "Find <b>%d breaker fuse%s</b> in the open stores (kits logged on floors %s).%s" % [left, "s" if left > 1 else "", fl, " Then install them at the breaker box in Ops." if player.fuses else ""]
 			return "Install the fuses in the <b>breaker box</b> — Operations Room, Level 2."
-		3: return "Call for help on the <b>emergency radio</b> — Ops console."
-		4: return ("Climb the <b>service ladder</b> to the roof — %s, east wing (north side), by the East Court." % C.FLOOR_NAME[C.TOP]) if world.hatchOpen else "Release the <b>roof hatch</b> lock at the Ops console."
-		5: return "Fire the <b>signal flare</b> at the helipad — east end of the roof."
-		6: return "Survive until the helicopter lands."
-		7: return "<b>Get to the helipad!</b>"
-	return ""
+		ST_ROOF: return "Climb the <b>service ladder</b> to the roof — %s, east wing (north side), by the East Court." % C.FLOOR_NAME[C.TOP]
+		ST_SURVIVE: return "Survive until the helicopter lands."
+		ST_PAD: return "<b>Get to the helipad!</b>"
+	return puzzles.objective(G.step)
+
+## The step follows from what is solved, so puzzles done early (a login before the power is back,
+## say) are simply skipped. Steps 0 (the main doors) and 13-14 (the finale) are set by events.
+func refreshStep() -> void:
+	if G.step < 1 or G.step >= ST_SURVIVE: return
+	var s: Dictionary = puzzles.solved
+	var n := ST_FLARE
+	if not s.door: n = 1
+	elif G.inserted < 3: n = ST_FUSES
+	elif not s.breaker: n = 3
+	elif not s.login: n = 4
+	elif not s.radio: n = 5
+	elif not s.safe: n = 6
+	elif not s.pump: n = 7
+	elif not s.hatch: n = 8
+	elif not G.reachedRoof: n = ST_ROOF
+	elif not s.wires: n = 10
+	elif not s.beacon: n = 11
+	G.step = n
 
 func markers() -> Array:
 	var m: Array = []
 	match G.step:
 		0: m.append({"f": C.GROUND, "x": C.ENTRANCE.x, "z": 0.0, "label": "Exit", "primary": true})
-		1: m.append({"f": opsDoor.f, "x": opsDoor.x, "z": opsDoor.z, "label": "Ops", "primary": true})
 		2:
 			for p in pickups:
 				if p.type == "fuse" and not p.taken: m.append({"f": p.f, "x": p.x, "z": p.z, "label": "Fuse", "primary": not player.fuses})
 			if player.fuses: m.append({"f": C.OPS.f, "x": C.OPS.breaker.x, "z": C.OPS.breaker.z, "label": "Breaker", "primary": true, "color": "#7fd0ff"})
-		3: m.append({"f": C.OPS.f, "x": C.OPS.console.x, "z": C.OPS.console.z, "label": "Radio", "primary": true})
-		4:
-			if not world.hatchOpen: m.append({"f": C.OPS.f, "x": C.OPS.console.x, "z": C.OPS.console.z, "label": "Console", "primary": true})
-			else:
-				for f in range(C.GROUND, C.FLOORS): m.append({"f": f, "x": C.LADDER.x, "z": C.LADDER.spotZ, "label": "Ladder", "primary": f == C.FLOORS - 1})
-		_:
+		ST_SURVIVE, ST_PAD:
 			m.append({"f": C.ROOF, "x": C.HELIPAD.x, "z": C.HELIPAD.z, "label": "Helipad", "primary": true})
-			for f in range(C.GROUND, C.FLOORS): m.append({"f": f, "x": C.LADDER.x, "z": C.LADDER.spotZ, "label": "Ladder", "primary": false})
+		_: m.append_array(puzzles.markers(G.step))
+	if G.step >= 7:   # the service ladder up to the roof
+		for f in range(C.GROUND, C.FLOORS): m.append({"f": f, "x": C.LADDER.x, "z": C.LADDER.spotZ, "label": "Ladder", "primary": G.step == ST_ROOF and f == C.FLOORS - 1})
 	for t in world.torchShops: m.append({"f": t.f, "x": t.door.x, "z": t.door.z, "label": "Torch", "color": "#ffe08a"})
 	for p in pickups:
 		if p.type == "meat" and not p.taken: m.append({"f": p.f, "x": p.x, "z": p.z, "label": "Meat", "color": "#ff7a6a"})
@@ -473,21 +552,24 @@ func nearXZ(f: int, x: float, z: float, r: float) -> bool:
 
 func currentInteraction():
 	if player.scripted: return null
-	for p in pickups:
+	for p in _pickupHash.at(player.floor, player.pos.x, player.pos.z):
 		if p.taken or p.f != player.floor: continue
 		if U.hypot(player.pos.x - p.x, player.pos.z - p.z) < 1.6:
-			var name: String = {"fuse": "breaker fuse", "battery": "flashlight battery", "can": "empty can", "map": "the evacuation map off the wall", "torch": "a new flashlight", "meat": "the raw meat"}.get(p.type, p.type)
+			var name: String = {"note": "the scrap of paper", "fuse": "breaker fuse", "battery": "flashlight battery", "can": "empty can", "map": "the evacuation map off the wall", "torch": "a new flashlight", "meat": "the raw meat"}.get(p.type, p.type)
 			var pp: Dictionary = p
 			return {"text": "<kbd>E</kbd> Take %s" % name, "e": func(): takePickup(pp)}
+	var pz = puzzles.interaction()
+	if pz: return pz
 	var door = nearDoor()
 	if door:
-		if door.type == "glass": return {"text": "<kbd>E</kbd> Smash the glass door <small>(loud)</small>", "e": func(): breakDoor(door)}
+		if door.type == "glass": return {"text": "<kbd>E</kbd> Try to break the glass door", "e": func(): tryExitGlass(door)}
 		var pct := roundi(100 * G.forceT / FORCE_TIME)
 		return {"text": ("Forcing the shutter… %d%%" % pct) if G.forceT > 0 else "Hold <kbd>E</kbd> to force the shutter up <small>(loud)</small>", "hold": door}
 	if G.step == 0 and nearXZ(C.GROUND, C.ENTRANCE.x, 0, 2.6): return {"text": "<kbd>E</kbd> Try the main doors", "e": tryEntrance}
 	if nearXZ(C.OPS.f, C.OPS.console.x, C.OPS.console.z, 1.7): return {"text": "<kbd>E</kbd> Use the operations console", "e": openConsole}
 	if nearXZ(C.OPS.f, C.OPS.breaker.x, C.OPS.breaker.z, 1.7):
 		if player.fuses > 0: return {"text": "<kbd>E</kbd> Install %d fuse%s" % [player.fuses, "s" if player.fuses > 1 else ""], "e": installFuses}
+		if G.inserted >= 3 and not puzzles.solved.breaker: return {"text": "<kbd>E</kbd> Reset the tripped breakers", "e": func(): puzzles.openPuzzle("breaker")}
 		return {"text": "Breaker box — all circuits closed" if G.power else "Breaker box — %d/3 fuses" % G.inserted, "e": null}
 	if player.floor >= C.GROUND and player.floor < C.FLOORS and nearXZ(player.floor, C.LADDER.x, C.LADDER.spotZ, 1.3):
 		var up: bool = player.floor < C.FLOORS - 1 or world.hatchOpen
@@ -502,43 +584,37 @@ func currentInteraction():
 		var items: Array = []
 		for i in C.FLOORS: items.append("<kbd>%d</kbd> %s" % [i + 1, C.FLOOR_SHORT[i]])
 		return {"text": ("Elevator: " + " · ".join(items)) if (G.power and G.elevatorOn) else "Elevator — no power", "e": null, "car": true}
-	if G.step == 5 and nearXZ(C.ROOF, C.HELIPAD.x, C.HELIPAD.z, 3.5): return {"text": "<kbd>E</kbd> Fire the signal flare", "e": fireFlare}
+	if G.step == ST_FLARE and puzzles.hasFlare and nearXZ(C.ROOF, C.HELIPAD.x, C.HELIPAD.z, 3.5): return {"text": "<kbd>E</kbd> Fire the signal flare", "e": fireFlare}
 	return null
 
 # ------------------------------------------------------------------ breaking into stores
 func nearDoor():
-	for d in world.doors:
+	for d in _doorHash.at(player.floor, player.pos.x, player.pos.z):
 		if d.broken or d.f != player.floor: continue
 		var rx: float = player.pos.x - d.x
 		var rz: float = player.pos.z - d.z
 		if absf(rx * d.n.x + rz * d.n.z) < 1.7 and absf(rx * d.t.x + rz * d.t.z) < d.width / 2 + 0.2: return d
 	return null
 
-func rebuildNav(f: int) -> void: navs[f].rebuild(world.floors[f].colliders, world.floors[f].navBlocks, 0.5)
+## The emergency exits are thick safety glass: no way out through them.
+func tryExitGlass(d: Dictionary) -> void:
+	audio.thud({"x": d.x, "y": d.f * C.H + 1.2, "z": d.z}, 0.7)
+	emitNoise(d.f, d.x, d.z, 12)
+	rig.addShake(0.12)
+	hud.say([["you", "These door glasses are too thick to break."]])
+
+## A collider on floor f was switched off: redo the nav cells around it (or the whole floor).
+func rebuildNav(f: int, c: Dictionary = {}) -> void:
+	if c.is_empty(): navs[f].rebuild(world.floors[f].colliders, world.floors[f].navBlocks, 0.5)
+	else: navs[f].rebuildAround(floorColliders[f], world.floors[f].navBlocks, 0.5, c)
 
 func breakDoor(d: Dictionary) -> void:
 	if d.broken: return
 	d.broken = true; d.collider.off = true
+	# only shutters break (exit glass is too thick: tryExitGlass)
 	var pos := {"x": d.x, "y": d.f * C.H + 1.5, "z": d.z}
-	if d.type == "glass":
-		d.hidden = true; world.applyDoor.call(d)
-		audio.glassBreak(pos); emitNoise(d.f, d.x, d.z, 40)
-		rig.addShake(0.25)
-		var mat := Mat.std({"color": 0xbfe0ff, "transparent": true, "opacity": 0.5, "roughness": 0.05, "metalness": 0.6, "side": "double"})
-		for i in 40:
-			var m := Geo.mesh_node(Geo.plane(0.05 + randf() * 0.14, 0.05 + randf() * 0.18), mat)
-			var a: float = (randf() - 0.5) * (d.width - 0.4)
-			var o := (randf() - 0.5) * 0.2
-			m.position = Vector3(d.x + d.t.x * a + d.n.x * o, d.f * C.H + 0.4 + randf() * 3.4, d.z + d.t.z * a + d.n.z * o)
-			m.rotation = Vector3(randf() * 6, randf() * 6, randf() * 6)
-			add_child(m)
-			var side := (randf() - 0.5) * 2
-			var fwd := -(0.5 + randf() * 2.5)
-			shards.append({"m": m, "vy": randf() * 1.5, "vx": d.t.x * side + d.n.x * fwd, "vz": d.t.z * side + d.n.z * fwd, "floor": d.f * C.H + 0.012})
-		hud.say([["you", U.pick(["That was loud. Too loud.", "If it didn't know where I was… it does now.", "Inside. Quickly."])]])
-	else:
-		d.raise = 0.0; audio.shutterOpen(pos); emitNoise(d.f, d.x, d.z, 32)
-	rebuildNav(d.f)
+	d.raise = 0.0; _raising.append(d); audio.shutterOpen(pos); emitNoise(d.f, d.x, d.z, 32)
+	rebuildNav(d.f, d.collider)
 
 func updateDoors(dt: float, it) -> void:
 	if it and it.has("hold") and input.down("KeyE"):
@@ -550,17 +626,11 @@ func updateDoors(dt: float, it) -> void:
 			emitNoise(d.f, d.x, d.z, 18); rig.addShake(0.08)
 		if G.forceT >= FORCE_TIME: G.forceT = 0.0; breakDoor(d)
 	else: G.forceT = maxf(0, G.forceT - dt * 2)
-	for d in world.doors:
-		if d.type == "shutter" and d.broken and d.get("raise", 1.0) < 1:
-			d.raise = minf(1, d.raise + dt * 1.8)
-			d.lift = 2.4 * (1 - pow(1 - d.raise, 3)); world.applyDoor.call(d)
-	for p in shards:
-		var m: Node3D = p.m
-		if m.position.y <= p.floor: continue
-		p.vy -= 9.8 * dt
-		m.position += Vector3(p.vx * dt, p.vy * dt, p.vz * dt)
-		m.rotation.x += dt * 8; m.rotation.z += dt * 5
-		if m.position.y <= p.floor: m.position.y = p.floor; m.rotation = Vector3(-PI / 2, 0, randf() * 6)
+	for i in range(_raising.size() - 1, -1, -1):
+		var d: Dictionary = _raising[i]
+		d.raise = minf(1, d.raise + dt * 1.8)
+		d.lift = 2.4 * (1 - pow(1 - d.raise, 3)); world.applyDoor.call(d)
+		if d.raise >= 1: _raising.remove_at(i)
 
 func takePickup(p: Dictionary) -> void:
 	p.taken = true; p.mesh.queue_free(); audio.blip()
@@ -585,6 +655,7 @@ func takePickup(p: Dictionary) -> void:
 			if not G.meatHint:
 				G.meatHint = true
 				hud.say([["you", "Raw meat. Still cold."], ["you", "If that thing is as hungry as it sounds, it would follow this smell anywhere. Throw it, then go the other way."]])
+		"note": puzzles.takeNote(p.piece)
 		_: player.cans += 1; hud.toast("Empty can — press Q to throw a distraction")
 
 func tryEntrance() -> void:
@@ -614,26 +685,30 @@ func climb(dir: int) -> void:
 	})
 
 func onArrive(f: int) -> void:
-	if f == C.ROOF and G.step == 4:
-		setStep(5); G.checkpoint = {"f": 4, "x": C.LADDER.x, "z": C.LADDER.spotZ + 1, "yaw": PI}
-		hud.say([["you", "Fresh air. City lights everywhere… and no one can hear me."], ["you", "The helipad is at the east end."]])
+	if f == C.ROOF and not G.reachedRoof:
+		G.reachedRoof = true; refreshStep()
+		G.checkpoint = {"f": C.TOP, "x": C.LADDER.x, "z": C.LADDER.spotZ + 1, "yaw": PI}
+		hud.say([["you", "Fresh air. City lights everywhere… and no one can hear me."], ["you", "The helipad is at the east end. Lights, beacon, flare."]])
 
 func installFuses() -> void:
 	G.inserted += player.fuses; player.fuses = 0
 	audio.clank({"x": C.OPS.breaker.x, "y": 2 * C.H + 1.5, "z": C.OPS.breaker.z}, 0.6)
 	for i in world.breakerLamps.size(): _setLamp(world.breakerLamps[i], 0x22ff66 if i < G.inserted else 0xff2a1a)
-	if G.inserted >= 3: powerOn()
+	if G.inserted >= 3:
+		refreshStep()
+		hud.say([["you", "All three in. Still dark."], ["you", "The breakers have tripped all over the board. I have to reset them."]])
+		later(0.2, func(): if G.phase == "playing" and not puzzles.solved.breaker and nearXZ(C.OPS.f, C.OPS.breaker.x, C.OPS.breaker.z, 1.7): puzzles.openPuzzle("breaker"))
 	else: hud.say([["you", "%d of 3. Need %d more." % [G.inserted, 3 - G.inserted]]])
 
 func powerOn() -> void:
 	G.power = true; G.elevatorOn = true
 	audio.powerUp(); music.stinger("good")
 	rig.addShake(0.5)
-	setStep(3); G.checkpoint = {"f": C.OPS.f, "x": C.OPS.inside.x, "z": C.OPS.inside.z, "yaw": 0.0}
+	refreshStep(); G.checkpoint = {"f": C.OPS.f, "x": C.OPS.inside.x, "z": C.OPS.inside.z, "yaw": 0.0}
 	lion.aggression = minf(1, lion.aggression + 0.25); lion.knows = true
 	endPrologue()
 	later(2.6, func(): lion.roarCall(1.3, true))
-	hud.say([["you", "Power's back! The console is fully online."], ["you", "…and that roar. It heard the generators kick in. It's angry now."], ["sys", "New: floor lights, elevator, roof hatch and the radio are available at the console."]])
+	hud.say([["you", "Power's back! The console is fully online."], ["you", "…and that roar. It heard the generators kick in. It's angry now."], ["sys", "New: floor lights, elevator and the radio are available at the console."]])
 
 # ------------------------------------------------------------------ console
 func consoleState() -> Dictionary:
@@ -641,13 +716,14 @@ func consoleState() -> Dictionary:
 		"lit": world.litFloors, "elevator": G.elevatorOn, "hatch": world.hatchOpen, "radioDone": G.radioDone}
 
 func openConsole() -> void:
+	if not puzzles.solved.login: puzzles.openPuzzle("login"); return
 	G.phase = "console"; G.consoleUnlock = true
 	input.unlock(); player.frozen = true
 	hud.openConsole(consoleState(), consoleAction)
 	if G.step == 2 and G.inserted == 0 and not G.opsSeen: G.opsSeen = true
 
 func closeConsole(relock: bool = true) -> void:
-	hud.closeConsole(); player.frozen = false
+	hud.closeConsole(); hud.puzzle.close(); player.frozen = false
 	G.phase = "playing"
 	if relock: input.lock()
 
@@ -669,24 +745,93 @@ func consoleAction(act: String) -> void:
 		if world.litFloors[f]:
 			audio.clank({"x": 0.0, "y": f * C.H + 5, "z": 0.0}, 0.4); lion.lightsOn(f, world.litFloors)
 	elif act == "elev": G.elevatorOn = not G.elevatorOn
-	elif act == "hatch":
-		world.hatchOpen = true; _setLamp(world.hatch.lampMat, 0x22ff66); world.hatch.lid.rotation.x = -1.9
-		if G.step == 4: hud.say([["you", "Hatch released. %s, east wing — the service ladder by the East Court." % C.FLOOR_NAME[C.TOP]]])
+	elif act == "hatch": pass   # local control only: the lock by the ladder (puzzles.gd)
 	elif act == "radio":
-		G.radioDone = true; setStep(4)
-		hud.clearSubs()
-		hud.say([
-			["radio", "Emergency services, go ahead.", 2.5],
-			["you", "I'm trapped inside the Halvorsen Galleria. Everything's locked. There's a lion loose in here. A real lion.", 4.5],
-			["radio", "…Copy. We had a report from the show organizers. Ground units can't get through the lockdown shutters.", 4.5],
-			["radio", "We're sending a helicopter. Get to the roof and fire a flare from the helipad box so the pilot can find you.", 5],
-			["radio", "Release the roof hatch from that console. And keep moving. Do not let it corner you.", 4],
-		])
+		if not puzzles.solved.radio: puzzles.openPuzzle("radio"); return
 	hud.renderConsole(consoleState())
+
+# ------------------------------------------------------------------ escape puzzles (scripts/game/puzzles.gd)
+## Show a puzzle panel: the mouse is freed like at the console, and the lion keeps moving.
+func openPuzzlePanel(d: Dictionary) -> void:
+	if G.phase != "console":
+		G.phase = "console"; G.consoleUnlock = true
+		input.unlock(); player.frozen = true
+	hud.closeConsole()
+	hud.puzzle.open(d)
+
+func puzzleSolved(id: String) -> void:
+	if puzzles.solved[id]: return
+	puzzles.solved[id] = true
+	puzzles._setLamp(id, true)
+	# the panel reports a solve 0.9 s late: by then you may have stepped away, been caught or
+	# paused. The solve still counts; only close the panel if it is still this puzzle's.
+	if hud.puzzleOpen and hud.puzzle.def.get("id", "") == id: closeConsole()
+	audio.blip(); music.stinger("good")
+	var n := puzzles.count()
+	hud.toast("Puzzle %d of 10 solved" % n)
+	match id:
+		"door":
+			puzzles.door.collider.off = true; rebuildNav(C.OPS.f, puzzles.door.collider)
+			audio.clank({"x": puzzles.DOOR.x, "y": C.OPS.f * C.H + 1.2, "z": puzzles.DOOR.z}, 0.5)
+			hud.say([["you", "Green light. The bolt slides back."]])
+		"breaker": powerOn()
+		"login":
+			hud.say([["sys", "Supervisor session open."]])
+			if G.phase == "playing" and nearXZ(C.OPS.f, C.OPS.console.x, C.OPS.console.z, 1.7): openConsole()
+		"radio":
+			G.radioDone = true
+			hud.clearSubs()
+			hud.say([
+				["radio", "Emergency services, go ahead.", 2.5],
+				["you", "I'm trapped inside the Halvorsen Galleria. Everything's locked. There's a lion loose in here. A real lion.", 4.5],
+				["radio", "…Copy. We had a report from the show organizers. Ground units can't get through the lockdown shutters.", 4.5],
+				["radio", "We're sending a helicopter, but the pilot won't put down on a dark roof.", 4],
+				["radio", "Get the helipad lights on and set the landing beacon to channel %d. Then fire a flare so he can see you." % puzzles.data.channel, 5],
+				["radio", "Your roof hatch is hydraulic, with a keycard lock. Security keeps the keycards in the safe in that room.", 5],
+				["radio", "And keep moving. Do not let it corner you.", 3],
+			])
+		"safe":
+			puzzles.hasCard = true
+			audio.clank({"x": puzzles.SAFE.x, "y": C.OPS.f * C.H + 0.6, "z": puzzles.SAFE.z}, 0.4)
+			hud.say([["you", "Cash bags, a logbook… and a keycard. ROOF ACCESS."], ["you", "The hatch is at the top of the service ladder, %s, east wing." % C.FLOOR_NAME[C.TOP]]])
+		"pump":
+			G.checkpoint = {"f": C.TOP, "x": C.LADDER.x, "z": C.LADDER.spotZ + 1.5, "yaw": PI}
+			audio.hum({"x": puzzles.PUMP.x, "y": C.TOP * C.H + 1.5, "z": puzzles.PUMP.z}, 3.0)
+			emitNoise(C.TOP, puzzles.PUMP.x, puzzles.PUMP.z, 14)
+			hud.say([["you", "The pump's running. Pressure's up."], ["you", "Now the lock."] if not puzzles.solved.hatch else ["you", "Up the ladder."]])
+		"hatch":
+			world.hatchOpen = true; _setLamp(world.hatch.lampMat, 0x22ff66); world.hatch.lid.rotation.x = -1.9
+			audio.clank({"x": C.LADDER.x, "y": C.ROOF * C.H, "z": C.LADDER.z}, 0.7)
+			emitNoise(C.TOP, C.LADDER.x, C.LADDER.spotZ, 18)
+			hud.say([["you", "Hydraulics hiss. The hatch swings open."], ["you", "The roof. Go."]])
+		"wires":
+			puzzles.padLightsOn = true
+			hud.say([["you", "The pad lights come up. He'll see the roof now."], ["you", "The beacon next. Channel %d." % puzzles.data.channel]])
+		"beacon":
+			hud.say([["radio", "Beacon received, channel %d. We're inbound." % puzzles.data.channel, 3.5], ["radio", "Fire the flare when you're on the pad. The flares are in the red locker.", 4]])
+		"flare":
+			puzzles.hasFlare = true
+			hud.say([["you", "Flares. Real ones."], ["you", "Onto the pad, and light it."]])
+	refreshStep()
+
+## A wrong try. Some are loud, and the lion hears loud.
+func puzzleWrong(_id: String, kind: String) -> void:
+	var pos := {"x": player.pos.x, "y": player.pos.y + 1.4, "z": player.pos.z}
+	match kind:
+		"buzz":
+			audio.clank(pos, 0.45); emitNoise(player.floor, player.pos.x, player.pos.z, 16)
+		"alarm":
+			audio.clank(pos, 0.9); later(0.25, func(): audio.clank(pos, 0.9)); later(0.5, func(): audio.clank(pos, 0.9))
+			emitNoise(player.floor, player.pos.x, player.pos.z, 36)
+			hud.say([["you", "No, no, no — that alarm. It heard that."]])
+		"spark":
+			audio.thud(pos, 0.5); rig.addShake(0.12); emitNoise(player.floor, player.pos.x, player.pos.z, 10)
+		"clunk": audio.clank(pos, 0.2)
+		_: audio.blip(false)
 
 # ------------------------------------------------------------------ finale
 func fireFlare() -> void:
-	setStep(6); G.surviveT = 100.0; G.flareT = 0.0
+	setStep(ST_SURVIVE); G.surviveT = 100.0; G.flareT = 0.0
 	G.checkpoint = {"f": C.ROOF, "x": C.HELIPAD.x - 8, "z": 0.0, "yaw": PI / 2}
 	audio.flare({"x": C.HELIPAD.x, "y": C.ROOF * C.H + 1, "z": C.HELIPAD.z})
 	_setLamp(world.helipadLamps, 0x33ff66)
@@ -695,77 +840,171 @@ func fireFlare() -> void:
 	lion.allowRoof = true
 	hud.say([["radio", "We see your flare! ETA a minute and a half. Hold on.", 3.5]])
 	later(9.0, func():
-		if G.step < 6: return
+		if G.step < ST_SURVIVE: return
 		lion.forceHunt(player)
 		audio.scratch({"x": C.XMAX, "y": C.ROOF * C.H - 3, "z": 0.0}, 0.8)
 		hud.say([["you", "Scratching… on the outside wall. It's climbing."], ["you", "Lions can climb. Of course lions can climb."]]))
 
 # ------------------------------------------------------------------ prologue
+# The lion starts locked in the "Wild Nights" show cage in the atrium: pacing, starving, furious.
+# The door is barely holding. It breaks out on its own after a while (G.pro.left counts down);
+# noise near the cage, the player getting too close (it throws itself at the bars), or the
+# generators coming back on bring that moment sooner.
 func endPrologue() -> void:
 	if G.pro.stage >= 9: return
-	G.pro.stage = 9; lion.dormant = false; lion.roarT = U.rand(25, 40)
+	G.pro.stage = 9
+	var c: Dictionary = world.cage
+	c.door.visible = false; c.debris.visible = true
+	c.col.off = true; rebuildNav(c.f, c.col)
+	var q := {"x": c.x - 2.5, "y": c.f * C.H + 1.5, "z": c.z}
+	audio.lionOccl = minf(1, absi(player.floor - c.f) * 0.4)
+	audio.crash(q, 1.0); audio.clank(q, 1.0); later(0.2, func(): audio.clank(q, 0.8)); later(0.5, func(): audio.clank(q, 0.6))
+	lion.roarCall(1.4, true)
+	# if you're not right there it bolts for the dark: somewhere on this floor or the one above,
+	# a different spot every time (the lion only runs for it ~15 s, then starts hunting)
+	var f: int = c.f + (randi() % 2)
+	var wps: Array = world.floors[f].wanderPoints
+	var far := wps.filter(func(w): return U.hypot(w.x - c.x, w.z - c.z) > 25)
+	var wp: Dictionary = U.pick(far) if far.size() else (U.pick(wps) if wps.size() else {"x": 60.0, "z": 0.0})
+	lion.breakOut({"f": f, "x": wp.x, "z": wp.z})
+	lion.roarT = U.rand(25, 40)
+	var d := U.hypot(player.pos.x - c.x, player.pos.z - c.z)
+	if player.floor == c.f and d < 25:
+		rig.addShake(0.6); music.stinger()
+		hud.say([["you", "The door — it's <b>out</b>. IT'S OUT."], ["you", "Don't run. Don't run. Get out of its sight. Now."]])
+	else:
+		later(1.5, func(): hud.say([["you", "That crash… metal on stone. The cage."], ["you", "Oh God. It's out. It's loose in here with me."]]))
+
+func _cageLunge() -> void:
+	var c: Dictionary = world.cage
+	var q := {"x": lion.pos.x, "y": c.f * C.H + 1.5, "z": lion.pos.z}
+	audio.clank(q, 1.0); audio.thud(q, 0.8); rig.addShake(0.35)
+	G.pro.lunges += 1; G.pro.left -= 22
+	if G.pro.lunges == 1: hud.say([["you", "Jesus— it went for me. Right through the bars."], ["you", "That door rattled. It won't hold forever. Get away from it."]])
+	elif G.pro.lunges >= 3: endPrologue()
 
 func updatePrologue(dt: float) -> void:
 	var P: Dictionary = G.pro
 	if P.stage >= 9: return
 	P.t += dt
 	if P.stage > 0: P.total += dt
-	var atCage: bool = player.floor == C.GROUND and Vector2(player.pos.x, player.pos.z).length() < 11
+	P.left -= dt * (1.0 + 0.5 * lion.aggression) # angrier by the minute: it works at the door harder
+	var atCage: bool = player.floor == C.GROUND and Vector2(player.pos.x - world.cage.x, player.pos.z - world.cage.z).length() < 11
 	if atCage and not P.cage:
 		P.cage = true
-		if P.stage >= 2: hud.say([["you", "The show cage… the bars are bent <i>outwards</i>."], ["you", "Claw marks. Blood on the floor. That roar was a <b>lion</b> — and it's loose in here with me."], ["you", "Quiet. Stay out of sight. Find a way out."]])
-		else: hud.say([["you", "\"Wild Nights — exotic animal show\". The cage is empty."], ["you", "The bars are bent outwards. What the hell was in here?"]])
-		if P.stage >= 2: P.stage = 8; P.t = 0.0
+		P.left = minf(P.left, U.rand(35, 55)) # it has seen you: it wants out now
+		hud.say([["you", "\"Wild Nights\"… there's a <b>lion</b> in there. A real one."], ["you", "Look at its ribs. It's starving. And it's staring right at me."], ["you", "That cage door is barely hanging on its latch. I need to get far away from here."]])
 	match P.stage:
 		0:
 			if (player.floor == C.GROUND and absf(player.pos.z) < C.COR - 0.5) or G.time > 70: P.stage = 1; P.t = 0.0
 		1:
 			if P.t > 5:
 				lion.roarCall(1.2, true); P.stage = 2; P.t = 0.0
-				later(3.5, func(): hud.say([["you", "…What was that?"], ["you", "Thunder? No. That came from <i>inside</i> the building."]]))
+				if not P.cage: later(3.5, func(): hud.say([["you", "…What was that?"], ["you", "Thunder? No. That came from <i>inside</i> the building. The atrium."]]))
 		2:
-			if P.t > 42 or (G.triedEntrance and P.t > 12):
-				lion.roarCall(1.35, true); P.stage = 3; P.t = 0.0
-				var cage: bool = P.cage
-				later(4.0, func(): hud.say([["you", "That's it. That's what was in the cage."], ["you", "A lion. Somewhere upstairs. And it's hungry."]] if cage else [["you", "Again. That's an animal. Something <b>big</b>."], ["you", "There was a show in the atrium tonight… animals."]]))
-				if P.cage: P.stage = 8; P.t = 0.0
-		3:
-			if P.t > 35 and not P.crash:
-				P.crash = true
-				var q := {"x": lion.pos.x, "y": lion.pos.y + 1, "z": lion.pos.z}
-				audio.lionOccl = 0.5; audio.crash(q, 0.9); later(0.9, func(): audio.growl(q, 0.9, 2.2))
-				hud.say([["you", "Something just knocked a display over. Up there. Heavy."]])
-			if P.t > 80: endPrologue()
-		8:
-			if P.t > 20: endPrologue()
-	if G.step >= 2 or P.total > 200: endPrologue()
+			if P.t > 45 and not P.second and not P.cage:
+				P.second = true
+				lion.roarCall(1.35, true)
+				later(4.0, func(): hud.say([["you", "Again. That's an animal. Something <b>big</b>."], ["you", "There was a show in the atrium tonight… animals."]]))
+	if P.left <= 0 or G.step >= 2: endPrologue()
 
 # ------------------------------------------------------------------ death / win / respawn
 func startDeath() -> void:
 	if G.phase != "playing" and G.phase != "console": return
-	if hud.consoleOpen: closeConsole(false)
+	if hud.consoleOpen or hud.puzzleOpen: closeConsole(false)
 	G.phase = "dying"; G.deathT = 0.0; G.deaths += 1
 	if rig.mode != "first": rig.setMode("first")
-	audio.lionOccl = 0; audio.roar({"x": lion.pos.x, "y": lion.pos.y + 1.3, "z": lion.pos.z}, 1.5, false)
+	audio.lionOccl = 0; audio.roar({"x": lion.pos.x, "y": lion.pos.y + 1.3, "z": lion.pos.z}, 1.5, false, AudioEngine.MOOD_RAGE)
 	music.stinger(); hud.flash(); rig.addShake(1.2)
 
 func respawn() -> void:
+	_timers.clear()
 	player.reset(G.checkpoint)
 	player.battery = maxf(player.battery, 0.35); player.flashlight = true
 	var far: Dictionary
-	if G.step >= 6: far = {"f": C.GROUND + 3, "x": 80.0, "z": 4.0}
+	if G.step >= ST_SURVIVE: far = {"f": C.GROUND + 3, "x": 80.0, "z": 4.0}
 	else:
 		var f: int = (G.checkpoint.f + 2) % C.FLOORS
 		var wps: Array = world.floors[f].wanderPoints
 		var cand := wps.filter(func(p): return absf(p.x - G.checkpoint.x) > 60)
 		var wp: Dictionary = U.pick(cand) if cand.size() else wps[0]
 		far = {"f": f, "x": wp.x, "z": wp.z}
-	lion.reset(far); lion.dormant = G.pro.stage < 9
-	if G.step >= 6: later(8.0, func(): if G.step >= 6: lion.forceHunt(player))
+	if G.pro.stage < 9: lion.cageIn(world.cage) # still locked up: back in the cage
+	else: lion.reset(far)
+	if G.step >= ST_SURVIVE: later(8.0, func(): if G.step >= ST_SURVIVE: lion.forceHunt(player))
 	hud.showEl("end", false); hud.showEl("hud", true)
 	G.phase = "playing"
 	input.lock()
 	hud.say([["you", "Again. Slower this time. Use the dark." if G.deaths > 2 else "Not like that. Think. Stay hidden."]])
+
+## Restart from the beginning without rebuilding the mall (P7: reload_current_scene rebuilt
+## everything, 4-6 s). The world is built from a fixed seed, so the mall is the same one a reload
+## would make; this puts back everything play changes, rolls new puzzle values and pickups, and
+## returns to the title screen.
+func restartGame() -> void:
+	_timers.clear()
+	closeConsole(false)
+	audio.suspend()   # quiet on the title screen; Start resumes it
+	# the run's state
+	G = G0.duplicate(true)
+	G.checkpoint = C.START.duplicate()
+	elev = {"floor": C.GROUND, "door": 0.0, "state": "idle", "target": C.GROUND, "t": 0.0, "openT": 0.0}
+	# the building back to closing time
+	var navDirty := {}
+	for d in world.doors:
+		if d.broken or d.hidden:
+			d.broken = false; d.hidden = false; d.lift = 0.0; d.erase("raise")
+			d.collider.off = false; world.applyDoor.call(d); navDirty[d.f] = true
+	_raising.clear()
+	var c: Dictionary = world.cage
+	if c.col.get("off", false): navDirty[c.f] = true
+	c.door.visible = true; c.debris.visible = false; c.col.off = false
+	if puzzles.solved.door: navDirty[C.OPS.f] = true
+	for f in world.litFloors.size():
+		world.litFloors[f] = false
+		if f < world.M.fixtures.size(): world.M.fixtures[f].emission_energy_multiplier = 0.0
+	for ft in world.fountains:
+		ft.on = false; ft.jets.visible = false
+		if ft.get("sound"): ft.sound.stop(); ft.sound = null
+	world.hatchOpen = false; world.hatch.lid.rotation.x = _hatchLid0; _setLamp(world.hatch.lampMat, 0xff2a1a)
+	for m in world.breakerLamps: _setLamp(m, 0xff2a1a)
+	_setLamp(world.helipadLamps, 0x113311)
+	for i in world.foodSpots.size(): world.foodSpots[i].left = _foodLeft[i]
+	for n in _flickerNeon:
+		if n.has("base"): Mat.set_brightness(n.mat, n.base, 1.0)
+		n.off = 0.0
+	puzzles.reset()
+	for f in navDirty: rebuildNav(f)
+	# what the last run left lying around
+	for p in pickups:
+		if is_instance_valid(p.mesh): p.mesh.queue_free()
+	pickups.clear(); _pickupHash = SpatialHash.new(8.0); _pickupsOn.clear()
+	for m in thrownMeat:
+		if is_instance_valid(m.get("mesh")): m.mesh.queue_free()
+	for p in projectiles: p.mesh.queue_free()
+	projectiles.clear()
+	for r in rings: r.m.queue_free()
+	rings.clear()
+	for g in _remainsNodes: if is_instance_valid(g): g.queue_free()
+	_remainsNodes.clear()
+	flare.visible = false; flareLight.light_energy = 0.0
+	heli.g.visible = false; heliSpot.light_energy = 0.0
+	if heli.sound: heli.sound.stop(); heli.sound = null
+	# a new lion in its cage, you back where you woke up
+	lion.m.root.queue_free()
+	lion = _newLion()
+	player.reset(C.START)
+	player.flashlight = true; player.battery = 1.0; player.cans = 2; player.fuses = 0; player.meat = 0
+	_placePickups()
+	# the screens
+	rig.setMode("first"); rig.shake = 0.0; hud.mode(rig.mode)
+	hud.clearSubs(); hud.timer(""); hud.showMap = false
+	for id in ["end", "pause", "hud"]: hud.showEl(id, false)
+	hud.showEl("intro", true)
+	gfx.setDanger(0.0)
+	music.setTarget({"dread": 0.0, "tension": 0.0, "chase": 0.0})
+	input.unlock()
+	rig.update(player, 0.016)
 
 func win() -> void:
 	G.phase = "won"; G.wonT = 0.0
@@ -778,7 +1017,10 @@ func _onLockChange(locked: bool) -> void:
 		if G.phase == "paused": G.phase = "playing"; hud.showEl("pause", false); audio.resume()
 		return
 	if G.consoleUnlock: G.consoleUnlock = false; return
-	if G.phase == "playing": G.phase = "paused"; hud.showEl("pause", true); audio.suspend()
+	if G.phase == "playing": _pause()
+	# Esc during the death or rescue sequence: keep the mouse until the end screen frees it
+	# (only with focus: a focus loss must not grab the pointer back)
+	elif (G.phase == "dying" or G.phase == "won") and get_window().has_focus(): input.lock.call_deferred()
 
 func _start() -> void:
 	audio.init(); music.start()
@@ -790,17 +1032,38 @@ func _start() -> void:
 
 func _unhandled_input(e: InputEvent) -> void:
 	if G.phase == "console" and e is InputEventKey and e.pressed and not e.echo:
+		# a key the panel uses is spent: the game must not see it this frame too (GameInput._input
+		# has already recorded it), or E reopens what it just closed and typed letters toggle F / C
+		if hud.puzzleOpen and hud.puzzle.key(e):
+			input.pressed.erase(GameInput.codeOf(e))
+			get_viewport().set_input_as_handled(); return
 		if e.physical_keycode == KEY_E or e.physical_keycode == KEY_ESCAPE:
 			get_viewport().set_input_as_handled()
+			input.pressed.erase(GameInput.codeOf(e))
 			closeConsole(e.physical_keycode == KEY_E)
-			if e.physical_keycode == KEY_ESCAPE: G.phase = "paused"; hud.showEl("pause", true)
+			if e.physical_keycode == KEY_ESCAPE: _pause()
+
+func _pause() -> void:
+	G.phase = "paused"; hud.showEl("pause", true); audio.suspend()
 
 # ------------------------------------------------------------------ decor: floors in view, fountains, neon
+## The car park is only visible from itself, its escalators, and the ground floor around their
+## openings (P3: its ~1,500 cars were drawn from every floor up to Level 2).
+func showB1() -> bool:
+	if player.floor == 0 or (player.ramp != null and player.ramp.f == 0): return true
+	if player.floor != C.GROUND: return false
+	for r in C.RAMPS:
+		if r.f != 0: continue
+		var q := WB.rampRect(r)
+		if player.pos.x > q.minX - 30 and player.pos.x < q.maxX + 30 and player.pos.z > q.minZ - 30 and player.pos.z < q.maxZ + 30: return true
+	return false
+
 func updateDecor(dt: float) -> void:
 	if rig.mode != "top":
+		var b1 := showB1()
 		for f in world.floors.size():
 			var B: FloorBuilder = world.floors[f]
-			var vis: bool = absi(f - player.floor) <= 2 or (f == C.ROOF and player.floor >= C.TOP - 1)
+			var vis: bool = (absi(f - player.floor) <= 2 or (f == C.ROOF and player.floor >= C.TOP - 1)) and (f != 0 or b1)
 			B.group.visible = vis; B.ceilGroup.visible = vis
 	var wm: StandardMaterial3D = world.M.water
 	wm.uv1_offset.x += dt * 0.012; wm.uv1_offset.y += dt * 0.007
@@ -821,8 +1084,8 @@ func updateDecor(dt: float) -> void:
 				b.mat.set_shader_parameter("color", c)
 			else: b.mat.albedo_color.a = a
 		else: _setLamp(b.mat, b.on if on else b.off)
-	for n in world.neonMats:
-		if not n.get("flicker", false): continue
+	for n in _flickerNeon:
+		if absi(n.f - player.floor) > 2: continue   # floors that aren't drawn
 		if not n.has("base"): n.base = Mat.get_color(n.mat)
 		if n.get("off", 0.0) > 0:
 			n.off -= dt
@@ -847,10 +1110,13 @@ func _process(delta: float) -> void:
 
 func update(dt: float) -> void:
 	G.time += dt
+	_tickTimers(dt)
 	var playing: bool = G.phase == "playing"
 	if playing:
 		if input.consume("KeyV"): hud.mode(rig.cycle())
-		if input.consume("KeyP"): hud.toast("Graphics: %s" % quality.cycle())
+		if input.consume("KeyP"):
+			hud.toast("Graphics: %s" % quality.cycle())
+			if settings: settings.syncFromQuality()
 		if input.consume("Backquote"): G.debug = not G.debug
 		if input.consume("KeyM") or input.consume("Tab"):
 			if G.hasMap: hud.cycleMap()
@@ -885,8 +1151,8 @@ func update(dt: float) -> void:
 					if f != elev.floor: elev.target = f; elev.state = "closing"; audio.blip()
 		if G.step == 0 and G.time > 75:
 			hud.say([["you", "The main doors would have been sealed anyway. Operations, Level 2 — that's where the controls are."]]); setStep(1)
-		if G.step <= 1 and player.floor == C.OPS.f and U.inRect(player.pos.x, player.pos.z, C.OPS.rect):
-			setStep(2); G.checkpoint = {"f": C.OPS.f, "x": C.OPS.inside.x, "z": C.OPS.inside.z, "yaw": 0.0}
+		if not G.inOps and player.floor == C.OPS.f and U.inRect(player.pos.x, player.pos.z, C.OPS.rect):
+			G.inOps = true; refreshStep(); G.checkpoint = {"f": C.OPS.f, "x": C.OPS.inside.x, "z": C.OPS.inside.z, "yaw": 0.0}
 			hud.say([
 				["sys", "OPERATIONS — running on emergency battery."],
 				["you", "Main breaker's blown. Three fuse slots, all burnt out."],
@@ -894,7 +1160,10 @@ func update(dt: float) -> void:
 				["you", "The console still has cameras and the PA on battery. That could help."],
 			])
 	if G.step == 0 and player.fuses > 0: setStep(1)
+	refreshStep()
+	puzzles.update(dt)
 
+	rig.b1Shown = showB1()
 	rig.update(player, dt)
 	updateDecor(dt)
 	elevUpdate(dt)
@@ -903,10 +1172,10 @@ func update(dt: float) -> void:
 
 	var env := computeEnv()
 	if G.phase != "dying": lion.update(dt, player, env)
-	else: lion._animate(dt, player)
+	else: lion.animateOnly(dt, player) # the pounce and the mauling play out while you die
 	if G.phase == "playing": updatePrologue(dt)
 
-	if G.step >= 6: updateFinale(dt)
+	if G.step >= ST_SURVIVE: updateFinale(dt)
 	if G.phase == "won":
 		G.wonT += dt
 		if G.wonT > 4:
@@ -919,7 +1188,7 @@ func update(dt: float) -> void:
 
 	G.camCooldown = maxf(0, G.camCooldown - dt); G.paCooldown = maxf(0, G.paCooldown - dt)
 	G.lionTrackT = maxf(0, G.lionTrackT - dt)
-	if G.phase == "console" and floor(G.time * 2) != floor((G.time - dt) * 2): hud.renderConsole(consoleState())
+	if G.phase == "console" and hud.consoleOpen and floor(G.time * 2) != floor((G.time - dt) * 2): hud.renderConsole(consoleState())
 
 	# audio + music + danger
 	audio.setListener(player.eye(), player.lookDir())
@@ -932,8 +1201,7 @@ func update(dt: float) -> void:
 	if chase: danger = 1
 	if G.phase == "won": danger = 0
 	audio.heartbeat(dt, danger)
-	music.setTarget({"dread": 0.75, "tension": 0.0 if G.phase == "won" else clampf(danger * 1.1 + (0.12 if lion.knows else 0.0) + (0.3 if G.step >= 6 else 0.0), 0, 1) * (0.35 if chase else 1.0), "chase": 1 if (chase and G.phase != "won") else 0})
-	music.update()
+	music.setTarget({"dread": 0.75, "tension": 0.0 if G.phase == "won" else clampf(danger * 1.1 + (0.12 if lion.knows else 0.0) + (0.3 if G.step >= ST_SURVIVE else 0.0), 0, 1) * (0.35 if chase else 1.0), "chase": 1 if (chase and G.phase != "won") else 0})
 	if G.phase != "dying": hud.danger(0.3 + 0.1 * sin(G.time * 12) if chase else danger * 0.14)
 	gfx.setDanger(gfx.danger + ((1.0 if chase else danger) - gfx.danger) * minf(1, dt * 3))
 	if player.stamina < 0.35 and floor(G.time / 0.9) != floor((G.time - dt) / 0.9): audio.breath(0.08 + (0.35 - player.stamina) * 0.5)
@@ -966,14 +1234,15 @@ func update(dt: float) -> void:
 		r.m.scale = Vector3(sc, sc, sc)
 		(r.m.material_override as StandardMaterial3D).albedo_color.a = 0.4 * (1 - r.t)
 		if r.t >= 1: r.m.queue_free(); rings.remove_at(i)
-	for p in pickups:
-		if not p.taken and p.type != "map":
+	# only the pickups you could be looking at spin (this floor, within 40 m)
+	for p in _pickupsOn.get(player.floor, []):
+		if not p.taken and absf(p.x - player.pos.x) < 40 and absf(p.z - player.pos.z) < 40:
 			p.mesh.rotation.y += dt * 1.5; p.mesh.position.y = p.y + sin(G.time * 2 + p.x) * 0.03
 	if world.get("beacon"): world.beacon.albedo_color.a = 1.0 if sin(G.time * 3) > 0.6 else 0.05
 
 	hud.objective(objectiveText())
 	hud.bars(player.stamina, player.battery)
-	hud.inventory(player, G.inserted)
+	hud.inventory(player, G.inserted, puzzles.count())
 	hud.floor(player.floor)
 	hud.drawMap(player, markers(), {"f": lion.floor, "x": lion.pos.x, "z": lion.pos.z} if G.lionTrackT > 0 else null)
 	hud.debug(("fps %d\nlion %s f%d aware %.2f aggr %.2f hunger %.2f\ndist %.1f vis %.2f\nplayer f%d (%.1f, %.1f)" % [fps, lion.state, lion.floor, lion.awareness, lion.aggression, lion.hunger, lion.dist, lion.vis, player.floor, player.pos.x, player.pos.z]) if G.debug else "")
@@ -983,25 +1252,27 @@ func computeEnv() -> Dictionary:
 	var pf: int = player.floor
 	if pf == C.ROOF or world.litFloors[pf]: env.playerLit = true
 	else:
-		for z in world.litZones:
-			if z.f == pf and U.hypot(z.x - player.pos.x, z.z - player.pos.z) < z.r: env.playerLit = true; break
+		for z in _zoneHash.at(pf, player.pos.x, player.pos.z):
+			if U.hypot(z.x - player.pos.x, z.z - player.pos.z) < z.r: env.playerLit = true; break
 		if not env.playerLit and pool.isLitAt(player.pos.x, player.pos.z, pf): env.playerLit = true
 		if not env.playerLit and Vector2(player.pos.x, player.pos.z).length() < 4 and pf == C.GROUND: env.playerLit = true
 	var shine := 0.0
-	if player.flashlight and flashlight.light_energy > 0 and lion.floor == pf:
+	# it notices the beam from up to two floors above or below, through the atrium or a court well
+	if player.flashlight and flashlight.light_energy > 0 and lion.trav == null and absi(pf - lion.floor) <= 2:
 		var head: Vector3 = lion.headPos()
 		var eye := player.eye()
 		var to := head - eye
 		var d := to.length()
 		to /= d
 		var dot := to.dot(player.lookDir())
-		var nav: NavGrid = navs[pf]
-		if d < 55 and dot > cos(0.4) and nav.lineClear(eye.x, eye.z, head.x, head.z, nav.opaque):
+		if d < 55 and dot > cos(0.4) and sightLine(eye, pf, head, lion.floor):
 			env.flashOnLion = true
 			var facing := -(sin(lion.heading) * to.x + cos(lion.heading) * to.z)
 			shine = clampf((dot - cos(0.4)) / (1 - cos(0.4)), 0, 1) * maxf(0, facing)
 	lion.eyeShine += (shine - lion.eyeShine) * 0.3
 	return env
+
+func sightLine(a: Vector3, fa: int, b: Vector3, fb: int) -> bool: return NavGrid.sightAcross(navs, a, fa, b, fb)
 
 func updateFlashlight(dt: float) -> void:
 	var eye := player.eye()
@@ -1019,12 +1290,17 @@ func updateFlashlight(dt: float) -> void:
 	spill.position = Vector3(eye.x + _flashDir.x * 1.2, eye.y, eye.z + _flashDir.z * 1.2)
 	beam.update(fpos, _flashDir, I / 18.0, camera.global_position, G.time, gfx.fogDensity())
 
+var _drawFar := true
 func updateLights(dt: float) -> void:
 	var pf: int = player.floor
 	pool.update(dt, player.pos.x, player.pos.y + 1.5, player.pos.z, pf, world.litFloors)
 	var lit: bool = world.litFloors[pf]
 	var roof := pf == C.ROOF
 	var out: bool = pf == C.GROUND and C.outdoors(player.pos.x, player.pos.z)
+	var far: bool = roof or out or rig.mode == "top"
+	if far != _drawFar:
+		_drawFar = far
+		FloorBuilder.setDrawDistance(FloorBuilder.VIS_END if far else FloorBuilder.VIS_END_INDOORS)
 	var hemiT := 0.85 if lit else (0.68 if out else (0.55 if roof else 0.6))
 	var fogD := 0.012 if rig.mode == "top" else (0.007 if roof else (0.0085 if out else (0.014 if lit else 0.017)))
 	var fogC := Mat.col(0x0d0b0c if (roof or out) else 0x02040a)
@@ -1032,7 +1308,7 @@ func updateLights(dt: float) -> void:
 	if flare.visible: flareLight.light_energy = Gfx.lightEnergy(30 + randf() * 15)
 
 func updateFinale(dt: float) -> void:
-	if G.step == 6:
+	if G.step == ST_SURVIVE:
 		G.surviveT -= dt
 		var s := maxi(0, ceili(G.surviveT))
 		hud.timer("HELICOPTER ETA %d:%02d" % [s / 60, s % 60])
@@ -1040,21 +1316,21 @@ func updateFinale(dt: float) -> void:
 			heli.g.visible = true; heli.sound = audio.helicopter()
 			hud.say([["you", "I hear it! Rotors!"]])
 		if G.surviveT <= 0:
-			setStep(7); hud.timer("")
+			setStep(ST_PAD); hud.timer("")
 			hud.say([["radio", "We're down! Get on the pad, NOW!", 3]])
 			if lion.floor == C.ROOF: lion.flee({"f": C.TOP - 2, "x": 60.0, "z": 0.0})
 	if heli.g.visible:
 		G.heliT += dt
-		var k := 1.0 if G.step >= 7 else clampf(1 - G.surviveT / 35, 0, 1)
+		var k := 1.0 if G.step >= ST_PAD else clampf(1 - G.surviveT / 35, 0, 1)
 		var hover := Vector3(C.HELIPAD.x + 8, C.ROOF * C.H + 16, C.HELIPAD.z)
 		var from := Vector3(380, 140, -120)
 		var e := 1 - pow(1 - k, 2)
 		var x := lerpf(from.x, hover.x, e)
 		var z := lerpf(from.z, hover.z, e)
 		var y := lerpf(from.y, hover.y, e)
-		if G.step >= 7:
+		if G.step >= ST_PAD:
 			G.landT += dt; y = lerpf(hover.y, C.ROOF * C.H + 1.8, clampf(G.landT / 5, 0, 1))
-		var hx := lerpf(hover.x, C.HELIPAD.x, clampf(G.landT / 5, 0, 1)) if G.step >= 7 else x
+		var hx := lerpf(hover.x, C.HELIPAD.x, clampf(G.landT / 5, 0, 1)) if G.step >= ST_PAD else x
 		heli.g.position = Vector3(hx, y + sin(G.time * 1.3) * 0.3, z)
 		heli.rotor.rotation.y += dt * 30
 		(heli.blink.material_override as StandardMaterial3D).albedo_color.a = 1.0 if sin(G.time * 6) > 0.5 else 0.1
@@ -1071,7 +1347,7 @@ func updateFinale(dt: float) -> void:
 				lion.roarCall(0.9, false)
 				lion.flee({"f": C.TOP - 2, "x": 60.0, "z": 0.0})
 				hud.say([["you", "The searchlight — it's backing off!"]])
-	if G.step == 7 and G.phase == "playing" and player.floor == C.ROOF and U.hypot(player.pos.x - C.HELIPAD.x, player.pos.z - C.HELIPAD.z) < C.HELIPAD.r: win()
+	if G.step == ST_PAD and G.phase == "playing" and player.floor == C.ROOF and U.hypot(player.pos.x - C.HELIPAD.x, player.pos.z - C.HELIPAD.z) < C.HELIPAD.r: win()
 
 ## test hook: advance the simulation without rendering
 func sim(seconds: float, dt: float = 1.0 / 30) -> void:

@@ -254,7 +254,13 @@ static func aim(n: Node3D, pos: Vector3, target: Vector3) -> void:
 # ------------------------------------------------------------------ torch cookie
 ## The torch's beam: a hot core, a softer halo, a faint ring at the edge and a few smudges
 ## from the lens, projected through the spotlight (SpotLight3D.light_projector).
+static var _cookie: ImageTexture = null
+## Made once per session (P7: 87 ms, and it was redone on every restart).
 static func torchCookie() -> ImageTexture:
+	if _cookie == null: _cookie = _makeTorchCookie()
+	return _cookie
+
+static func _makeTorchCookie() -> ImageTexture:
 	var s := 256
 	var stops := [[0.0, 255.0], [0.18, 250.0], [0.5, 205.0], [0.8, 175.0], [0.88, 215.0], [0.94, 120.0], [1.0, 0.0]]
 	var smudges: Array = []
@@ -330,7 +336,8 @@ static func _enhance(m: StandardMaterial3D) -> void:
 	m.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_RED
 
 static func reliefMaps(tex: Texture2D, strength: float) -> Dictionary:
-	var key := "%d|%f" % [tex.get_instance_id(), strength]
+	# keyed by the texture itself (an instance id can be reused by a new texture after a restart)
+	var key := [tex, strength]
 	if _relief.has(key): return _relief[key]
 	var img := tex.get_image()
 	if img == null or img.get_width() == 0: return {}

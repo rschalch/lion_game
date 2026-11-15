@@ -62,7 +62,7 @@ static func decor(ctx: Dictionary, F, x: float, z: float, k: int) -> void:
 		F.box(x, 0.01, z, 5, 0.02, 3.4, M.rug[k % M.rug.size()], {"collide": false, "cast": false})
 		sofa(F, x, z - 1.0, M, rng, 0); sofa(F, x, z + 1.2, M, rng, PI)
 		F.box(x + 2.1, 0.8, z, 0.08, 1.6, 0.08, M.brass, {"collide": false})
-		_put(F, Geo.cylinder(0.22, 0.32, 0.4, 12), Mat.basic({"color": 0xffd8a0, "toneMapped": false}), x + 2.1, 1.7, z)
+		_put(F, Geo.cylinder(0.22, 0.32, 0.4, 12), World.glowMat(0xffd8a0, false), x + 2.1, 1.7, z)
 	elif kind == "wellness": # reflecting pool with plants
 		F.box(x, 0.25, z, 6, 0.5, 2.6, M.stone, {"opaque": "low"})
 		F.box(x, 0.51, z, 5.6, 0.02, 2.2, M.water, {"collide": false, "cast": false})
@@ -139,10 +139,12 @@ static func sign(W: Dictionary, F, f: int, rng, cx: float, s: float, text: Strin
 		var o := {}
 		if icon != null: o.icon = icon
 		var ns: Dictionary = World.neonSign(rng, f, text, color, o)
+		var fl: bool = rng.next() < 0.25
+		World.neonFlick(ns, fl)
 		var mesh: MeshInstance3D = ns.mesh
 		mesh.position = Vector3(cx, y, s * (SC - 0.17)); mesh.rotation.y = ry
 		F.add(mesh, true)
-		W.neonMats.append({"mat": ns.mat, "f": f, "flicker": rng.next() < 0.25})
+		W.neonMats.append({"mat": ns.mat, "f": f, "flicker": fl})
 		return ns.mat
 	var uv: Dictionary = atlas.add(text)
 	var g := signGeo().duplicate_geo()
@@ -158,6 +160,7 @@ static func plainSign(F, x: float, y: float, z: float, ry: float, text: String, 
 		mat = Mat.basic({"map": Tex.signTexture(text, {"fg": color, "bg": "#0a0a0c", "glow": color}), "toneMapped": false})
 	else:
 		mat = Mat.std({"map": Tex.signTexture(text, {"fg": "#cfc6b4", "bg": "#18181a"}), "roughness": 0.7})
+	mat = World.shared(mat)   # repeated names and corridor signs share one material, so they batch
 	var m := _mesh(Geo.plane(w, h), mat, x, y, z)
 	m.rotation.y = ry
 	F.add(m, true)
@@ -423,8 +426,9 @@ static func cafeTable(F, x: float, z: float, M: Dictionary, rng) -> void:
 
 # ---- fountains ---------------------------------------------------------------------------------
 ## Fountain: basin, still water, tiered column. Jets and underwater lights start with the power.
-## The jets are a point cloud (MeshInstance3D, PRIMITIVE_POINTS): main writes ft.pos[i] and
-## calls WP.updateJets(ft) (the JS sets the Points position attribute).
+## The jets are a point cloud (MeshInstance3D, PRIMITIVE_POINTS) animated on the GPU: each vertex
+## holds its seed (phase, ring or spray, angle) and JETS_SHADER moves it; updateFountain only sets
+## the time. (The JS moved all 700 points on the CPU every frame, ~0.24 ms per fountain here.)
 static func fountain(W: Dictionary, F, f: int, x: float, z: float, r: float, M: Dictionary, rng) -> void:
 	_put(F, Geo.cylinder(r + 0.35, r + 0.45, 0.7, 40, 1, true), M.stone, x, 0.35, z)
 	_put(F, Geo.cylinder(r, r, 0.7, 40, 1, true), M.stone, x, 0.35, z)
@@ -440,45 +444,79 @@ static func fountain(W: Dictionary, F, f: int, x: float, z: float, r: float, M: 
 	F.B.collider(p.x - r - 0.45, p.x + r + 0.45, p.z - r - 0.45, p.z + r + 0.45, 0.7, "low")
 	# water jets: points sprayed from the top bowl and a ring of arcs (animated in main)
 	var N := 700
-	var pos := PackedVector3Array(); pos.resize(N)
-	var jets := _points(pos, PackedColorArray(), pointsMat({"color": 0x9fd0f0, "size": 0.05, "opacity": 0.45}))
+	var seeds: Array = []
+	var verts := PackedVector3Array(); verts.resize(N)
+	for i in N:
+		var sd := {"ph": rng.next(), "ring": i % 3 != 0, "a": rng.next() * PI * 2}
+		seeds.append(sd)
+		verts[i] = Vector3(sd.ph, 1.0 if sd.ring else 0.0, sd.a)
+	var top := 1.2 + 2 * 1.15 + 0.25
+	var jm := ShaderMaterial.new()
+	if _jetsShader == null: _jetsShader = Shader.new(); _jetsShader.code = JETS_SHADER
+	jm.shader = _jetsShader
+	var jc := Mat.col(0x9fd0f0); jc.a = 0.45
+	jm.set_shader_parameter("color", jc); jm.set_shader_parameter("size", 0.05)
+	jm.set_shader_parameter("center", Vector3(p.x, f * C.H, p.z)); jm.set_shader_parameter("r", r)
+	jm.set_shader_parameter("top", top); jm.set_shader_parameter("t", 0.0)
+	var jets := _points(verts, PackedColorArray(), jm)
 	jets.name = "FountainJets"
 	jets.visible = false
 	jets.custom_aabb = AABB(Vector3(p.x - r - 2, f * C.H - 1, p.z - r - 2), Vector3(2 * r + 4, 10, 2 * r + 4))
 	F.B.group.add_child(jets)
-	var seeds: Array = []
-	for i in N: seeds.append({"ph": rng.next(), "ring": i % 3 != 0, "a": rng.next() * PI * 2})
-	W.fountains.append({"f": f, "x": p.x, "z": p.z, "r": r, "y": f * C.H, "jets": jets, "seeds": seeds, "top": 1.2 + 2 * 1.15 + 0.25, "on": false, "pos": pos})
+	W.fountains.append({"f": f, "x": p.x, "z": p.z, "r": r, "y": f * C.H, "jets": jets, "seeds": seeds, "top": top, "on": false})
 	for a in [0.0, PI * 2 / 3, PI * 4 / 3]:
 		W.lightSources.append({"f": f, "x": p.x + cos(a) * r * 0.6, "y": f * C.H + 0.35, "z": p.z + sin(a) * r * 0.6, "color": Mat.col(0x4fb8ff), "intensity": 1.6, "distance": 7, "on": false, "power": true})
 	W.litZones.append({"f": f, "x": p.x, "z": p.z, "r": 2})
 
-## One frame of the jets animation (the per-fountain loop of updateDecor in main.js): moves every
-## point at time T, then uploads them.
+## One frame of the jets animation: the shader does the work, this sets its clock.
 static func updateFountain(ft: Dictionary, T: float) -> void:
-	var pos: PackedVector3Array = ft.pos
-	var seeds: Array = ft.seeds
-	var fx: float = ft.x; var fy: float = ft.y; var fz: float = ft.z; var r: float = ft.r; var top: float = ft.top
-	for i in seeds.size():
-		var sd: Dictionary = seeds[i]
-		var u := fmod(T * 0.55 + sd.ph, 1.0)
-		var a: float = sd.a
-		if sd.ring: # arcs from the basin rim toward the centre
-			var r0 := r * 0.95
-			var d := r0 * 0.75 * u
-			pos[i] = Vector3(fx + cos(a) * (r0 - d), fy + 0.6 + 4.2 * u * (1 - u) * 1.6, fz + sin(a) * (r0 - d))
-		else: # spray up from the top bowl and fall back
-			var v := 5.2
-			var t := u * 1.1
-			var spread := 0.35 * t
-			pos[i] = Vector3(fx + cos(a) * spread, maxf(fy + top + v * t - 4.9 * t * t, fy + 0.55), fz + sin(a) * spread)
-	ft.pos = pos
-	updateJets(ft)
+	((ft.jets as MeshInstance3D).material_override as ShaderMaterial).set_shader_parameter("t", T)
 
-## Push ft.pos (world positions, one per seed) to the jets mesh.
-static func updateJets(ft: Dictionary) -> void:
-	var mi: MeshInstance3D = ft.jets
-	(mi.mesh as ArrayMesh).surface_update_vertex_region(0, 0, (ft.pos as PackedVector3Array).to_byte_array())
+## Where jet point i is at time T: the same motion as JETS_SHADER (tests).
+static func jetPos(ft: Dictionary, i: int, T: float) -> Vector3:
+	var sd: Dictionary = ft.seeds[i]
+	var fx: float = ft.x; var fy: float = ft.y; var fz: float = ft.z; var r: float = ft.r; var top: float = ft.top
+	var u := fmod(T * 0.55 + sd.ph, 1.0)
+	var a: float = sd.a
+	if sd.ring: # arcs from the basin rim toward the centre
+		var r0 := r * 0.95
+		var d := r0 * 0.75 * u
+		return Vector3(fx + cos(a) * (r0 - d), fy + 0.6 + 4.2 * u * (1 - u) * 1.6, fz + sin(a) * (r0 - d))
+	var t := u * 1.1   # spray up from the top bowl and fall back
+	var spread := 0.35 * t
+	return Vector3(fx + cos(a) * spread, maxf(fy + top + 5.2 * t - 4.9 * t * t, fy + 0.55), fz + sin(a) * spread)
+
+static var _jetsShader: Shader = null
+const JETS_SHADER := """shader_type spatial;
+render_mode unshaded, cull_disabled, shadows_disabled, depth_draw_never;
+uniform vec4 color : source_color = vec4(1.0);
+uniform float size = 0.05;
+uniform vec3 center;
+uniform float r = 1.0;
+uniform float top = 3.75;
+uniform float t = 0.0;
+void vertex() {
+	float u = fract(t * 0.55 + VERTEX.x);
+	float a = VERTEX.z;
+	vec3 p;
+	if (VERTEX.y > 0.5) {   // arcs from the basin rim toward the centre
+		float r0 = r * 0.95;
+		float d = r0 * 0.75 * u;
+		p = vec3(center.x + cos(a) * (r0 - d), center.y + 0.6 + 4.2 * u * (1.0 - u) * 1.6, center.z + sin(a) * (r0 - d));
+	} else {                // spray up from the top bowl and fall back
+		float tt = u * 1.1;
+		float sp = 0.35 * tt;
+		p = vec3(center.x + cos(a) * sp, max(center.y + top + 5.2 * tt - 4.9 * tt * tt, center.y + 0.55), center.z + sin(a) * sp);
+	}
+	VERTEX = p;
+	vec4 mv = MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
+	POINT_SIZE = size * VIEWPORT_SIZE.y * 0.5 / max(-mv.z, 0.001);
+}
+void fragment() {
+	ALBEDO = color.rgb;
+	ALPHA = color.a;
+}
+"""
 
 # ---- points (THREE.Points) ------------------------------------------------------------------------
 static var _pointShaders := {}
@@ -579,7 +617,8 @@ static func buildPlaza(W: Dictionary, P, B: FloorBuilder, f: int, M: Dictionary,
 			W.lightSources.append({"f": f, "x": x * 0.95, "y": f * C.H + 3.6, "z": z, "color": Mat.col(n[1]), "intensity": 10, "distance": 12, "on": true})
 
 static func buildStage(W: Dictionary, B: FloorBuilder, M: Dictionary, rng) -> void:
-	# "Wild Nights" show stage under the atrium, with the broken cage.
+	# "Wild Nights" show stage under the atrium, with the lion's cage. The lion starts locked in it;
+	# the cage door (W.cage.door) and the bars it tears loose (W.cage.debris) are switched at the escape.
 	B.box(0, 0.25, 0, 9, 0.5, 6.4, M.stage, {"opaque": "low"})
 	var bars: Array = []
 	var x := -2.5
@@ -592,13 +631,30 @@ static func buildStage(W: Dictionary, B: FloorBuilder, M: Dictionary, rng) -> vo
 	var barGeo := Geo.cylinder(0.03, 0.03, 3, 6)
 	# the JS InstancedMesh of static bars: merged into the batches instead (same look, casts shadows)
 	for b in bars: B.geo(barGeo, M.bars, b[0], 2.0, b[1], {"cast": true})
+	# bars are see-through but solid: you can't walk in, it can't walk out (until it does)
+	B.collider(-2.6, 2.6, -2.1, -1.9, 4.0, false); B.collider(-2.6, 2.6, 1.9, 2.1, 4.0, false)
+	B.collider(2.4, 2.6, -2.1, 2.1, 4.0, false)
+	B.collider(-2.6, -2.4, -2.1, -0.85, 4.0, false); B.collider(-2.6, -2.4, 0.85, 2.1, 4.0, false)
+	var doorCol: Dictionary = B.collider(-2.6, -2.4, -0.85, 0.85, 4.0, false)
+	# the cage door: a barred gate on the west side with a padlocked latch
+	var door := Node3D.new(); door.name = "CageDoor"
+	var dz := -0.75
+	while dz <= 0.76:
+		door.add_child(_mesh(barGeo, M.bars, -2.5, 2.0, dz)); dz += 0.3
+	for yy in [0.9, 2.2, 3.4]: door.add_child(_mesh(Geo.box(0.08, 0.08, 1.6), M.bars, -2.5, yy, 0))
+	door.add_child(_mesh(Geo.box(0.12, 0.16, 0.1), M.bars, -2.6, 1.6, 0.62)) # padlock
+	B.add(door)
 	for zz in [-2, 2]: B.box(0, 3.5, zz, 5.1, 0.1, 0.1, M.bars, {"collide": false})
 	for xx in [-2.5, 2.5]: B.box(xx, 3.5, 0, 0.1, 0.1, 4.1, M.bars, {"collide": false})
 	B.box(0, 3.55, 0, 5.1, 0.04, 4.1, M.bars, {"collide": false, "visible": true, "cast": true})
+	# what's left of the door once it's out: bars torn loose and thrown across the floor
+	var debris := Node3D.new(); debris.name = "CageDebris"; debris.visible = false
 	for i in 3:
 		var bx: float = -4.8 - rng.next() * 1.5
 		var b := _mesh(barGeo, M.bars, bx, 0.05, -1 + i * 0.9)
-		b.rotation = Vector3(PI / 2, 0, rng.next() * PI); B.add(b)
+		b.rotation = Vector3(PI / 2, 0, rng.next() * PI); debris.add_child(b)
+	B.add(debris)
+	W.cage = {"f": C.GROUND, "x": 0.0, "z": 0.0, "hx": 0.9, "hz": 0.6, "ex": -6.0, "ez": 0.0, "door": door, "debris": debris, "col": doorCol}
 	for i in 8:
 		var r: float = 0.5 + rng.next() * 0.6
 		var hx: float = -7 + rng.next() * 14
@@ -681,9 +737,11 @@ static func buildFoodCourt(W: Dictionary, F, f: int, WL: float, x1: float, M: Di
 		F.box(x, 0.55, z, w, 1.1, d, M.counter, {"opaque": "low"})
 		F.box(x + (1.0 if far else 0.0), 2.6, z + (0.0 if far else (1.0 if z > 0 else -1.0)), 0.3 if far else 9.0, 5.2, 9.0 if far else 0.3, M.wallDark, {"collide": false})
 		var ns: Dictionary = World.neonSign(rng, f, name, color, {"w": 6, "h": 1.5, "icon": icon})
+		var fl: bool = rng.next() < 0.3
+		World.neonFlick(ns, fl)
 		var mesh: MeshInstance3D = ns.mesh
 		mesh.position = Vector3(x + (0.6 if far else 0.0), 3.6, z + (0.0 if far else (0.6 if z > 0 else -0.6))); mesh.rotation.y = ry; F.add(mesh)
-		W.neonMats.append({"mat": ns.mat, "f": f, "flicker": rng.next() < 0.3})
+		W.neonMats.append({"mat": ns.mat, "f": f, "flicker": fl})
 		var lp = F.pt(x - (2.0 if far else 0.0), z + (0.0 if far else (-2.0 if z > 0 else 2.0)))
 		W.lightSources.append({"f": f, "x": lp.x, "y": f * C.H + 3.2, "z": lp.z, "color": Mat.col(color), "intensity": 9, "distance": 10, "on": true, "flicker": rng.next() < 0.3})
 		if World.MEAT_RE.search(name):
@@ -760,8 +818,8 @@ static func buildPlayZone(W: Dictionary, F, f: int, WL: float, x1: float, M: Dic
 	var s: Dictionary = World.neonSign(rng, f, "Play Zone", 0x9cff8a, {"w": 9, "h": 2.25, "icon": "star"})
 	s.mesh.position = Vector3(x1 - 0.4, 4.0, 0); s.mesh.rotation.y = -PI / 2; F.add(s.mesh); W.neonMats.append({"mat": s.mat, "f": f, "flicker": true})
 	var lp = F.pt(x1 - 3, 0)
-	# y: 4 (not f * H + 4) exactly as in the JS
-	W.lightSources.append({"f": f, "x": lp.x, "z": lp.z, "y": 4.0, "color": Mat.col(0x9cff8a), "intensity": 7, "distance": 12, "on": true})
+	# y is world height like every other light source (the JS had a bare 4, which put it in the car park)
+	W.lightSources.append({"f": f, "x": lp.x, "z": lp.z, "y": f * C.H + 4.0, "color": Mat.col(0x9cff8a), "intensity": 7, "distance": 12, "on": true})
 
 # ---- B1: underground car park -------------------------------------------------------------------
 ## It runs under the whole mall: a forest of pillars, rows of parked cars, dead tubes with a few
@@ -829,12 +887,12 @@ static func buildParking(W: Dictionary, M: Dictionary, rng, edges: Array) -> voi
 				var em := r < 0.1
 				var bad := r > 0.95
 				if em or bad:
-					var mat := Mat.basic({"color": 0xd8ffe8, "toneMapped": false})
-					B.box(lx, CEIL - 1.2, lz, 2.2, 0.08, 0.3, mat, {"collide": false, "ceil": true, "cast": false})
 					var flicker
 					if bad: flicker = "dying"
 					elif rng.next() < 0.4: flicker = "strobe"
 					else: flicker = rng.next() < 0.5
+					var mat := World.glowMat(0xd8ffe8, LightPool._truthy(flicker))
+					B.box(lx, CEIL - 1.2, lz, 2.2, 0.08, 0.3, mat, {"collide": false, "ceil": true, "cast": false})
 					W.lightSources.append({"f": 0, "x": lx, "y": CEIL - 1.3, "z": lz, "color": Mat.col(0xc8ffd8), "intensity": 14, "distance": 15, "on": true, "flicker": flicker, "signMat": mat})
 					W.litZones.append({"f": 0, "x": lx, "z": lz, "r": 4})
 				else:
@@ -895,7 +953,7 @@ static func car(B: FloorBuilder, x: float, z: float, ry: float, M: Dictionary, r
 	var mat: Material = M.cars[ci]
 	var F := Frame.new(B, x, z, (1 if ry != 0.0 else 0) + (2 if rng.next() < 0.5 else 0))
 	# ~2000 triangles each and there are hundreds: no shadow pass for them
-	Models.put(F, CARS[(ci * 3 + absi(int(x * 0.7 + z * 1.3))) % CARS.size()], 0, 0, 0, 0.0, {"d": 4.3, "cast": false})
+	Models.putInstanced(F, CARS[(ci * 3 + absi(int(x * 0.7 + z * 1.3))) % CARS.size()], 0, 0, 0, 0.0, {"d": 4.3, "cast": false})
 	# colliders as before: the body, and the cabin you can climb onto
 	F.box(0, 0.62, 0, 1.8, 0.7, 4.3, mat, {"opaque": "low", "visible": false})
 	F.box(0, 1.2, -0.2, 1.6, 0.55, 2.3, M.carGlass, {"opaque": "low", "visible": false})

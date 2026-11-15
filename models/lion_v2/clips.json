@@ -1,0 +1,70 @@
+{
+ "u2m": 0.04805365488421055,
+ "clips": {
+  "idle": {
+   "length": 4.0,
+   "loop": true,
+   "stride_m": 0.0
+  },
+  "walk": {
+   "length": 1.0667,
+   "loop": true,
+   "stride_m": 1.5858
+  },
+  "stalk": {
+   "length": 1.4667,
+   "loop": true,
+   "stride_m": 1.2974
+  },
+  "gallop": {
+   "length": 0.6667,
+   "loop": true,
+   "stride_m": 3.6521
+  },
+  "crouch": {
+   "length": 1.2,
+   "loop": true,
+   "stride_m": 0.0
+  },
+  "roar": {
+   "length": 2.8,
+   "loop": false,
+   "stride_m": 0.0
+  },
+  "swipe_r": {
+   "length": 0.9,
+   "loop": false,
+   "stride_m": 0.0
+  },
+  "swipe_l": {
+   "length": 0.9,
+   "loop": false,
+   "stride_m": 0.0
+  },
+  "lunge": {
+   "length": 1.0,
+   "loop": false,
+   "stride_m": 0.0
+  },
+  "pounce": {
+   "length": 0.6,
+   "loop": false,
+   "stride_m": 0.0
+  },
+  "maul": {
+   "length": 0.8,
+   "loop": true,
+   "stride_m": 0.0
+  },
+  "feed": {
+   "length": 2.4,
+   "loop": true,
+   "stride_m": 0.0
+  },
+  "rear": {
+   "length": 0.6,
+   "loop": true,
+   "stride_m": 0.0
+  }
+ }
+}

@@ -9,6 +9,15 @@ const CHUNK := 96.0
 ## Low geometry (props, floors, shopfronts) isn't drawn past this distance: the fog has hidden it.
 ## Tall chunks (buildings, the skyline) are always drawn.
 const VIS_END := 260.0
+## Indoors the fog leaves 5-8 % at this distance and the mall is 224 m across: nothing past it
+## shows, so main lowers the range of every low chunk while you're inside (P3).
+const VIS_END_INDOORS := 170.0
+## Every node with a visibility range (low chunks, instanced cars), for setDrawDistance.
+static var ranged: Array = []
+
+static func setDrawDistance(d: float) -> void:
+	for n in ranged:
+		if is_instance_valid(n): (n as GeometryInstance3D).visibility_range_end = d
 
 var f: int
 var y0: float
@@ -21,6 +30,9 @@ var navBlocks: Array = []
 var wanderPoints: Array = []
 var decks: Array = []
 var doorSpecs: Array = []
+## Instanced models (cars): [mesh, cast, chunk] -> transforms. Drawn as one MultiMesh per model per
+## chunk instead of being merged vertex by vertex (P7: ~0.45 ms of GDScript per car, 2,500 cars).
+var instances := {}
 
 func _init(floor_index: int, root: Node3D) -> void:
 	f = floor_index
@@ -76,7 +88,35 @@ func add(obj: Node3D, is_ceil: bool = false) -> Node3D:
 	(ceilGroup if is_ceil else group).add_child(obj)
 	return obj
 
+static func chunkCentre(ck: Vector2i, y: float) -> Vector3:
+	return Vector3((ck.x + 0.5) * CHUNK, y, (ck.y + 0.5) * CHUNK)
+
+func instance(mesh: Mesh, t: Transform3D, cast: bool) -> void:
+	var ck := Vector2i(int(floor(t.origin.x / CHUNK)), int(floor(t.origin.z / CHUNK)))
+	var key := [mesh, cast, ck]
+	if not instances.has(key): instances[key] = []
+	instances[key].append(t)
+
 func finish() -> void:
+	for key in instances:
+		var ts: Array = instances[key]
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = key[0]
+		mm.instance_count = ts.size()
+		var o := chunkCentre(key[2], (ts[0] as Transform3D).origin.y)   # see Batch.build
+		for i in ts.size():
+			var tt: Transform3D = ts[i]
+			mm.set_instance_transform(i, Transform3D(tt.basis, tt.origin - o))
+		var mmi := MultiMeshInstance3D.new()
+		mmi.multimesh = mm
+		mmi.position = o
+		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if key[1] else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mmi.visibility_range_end = VIS_END
+		mmi.visibility_range_end_margin = 20.0
+		group.add_child(mmi)
+		ranged.append(mmi)
+	instances.clear()
 	main.build(group)
 	ceil.build(ceilGroup)
 
@@ -96,19 +136,28 @@ class Batch:
 		e.geo.append_geo(src.transformed(t))
 
 	func build(parent: Node3D) -> void:
-		for e in groups.values():
+		for key in groups:
+			var e: Dictionary = groups[key]
 			var g: Geo = e.geo
 			if g.idx.size() == 0: continue
 			var am := ArrayMesh.new()
 			var needs_tan: bool = e.mat is BaseMaterial3D and (e.mat.normal_enabled or e.mat.roughness_texture != null)
-			am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, g.to_arrays(needs_tan))
+			# the node sits at its chunk's centre with the vertices relative to it: a visibility range
+			# is measured to the node, and with every batch at the world origin, low geometry more
+			# than the range from the mall's centre vanished wherever you stood
+			var o := FloorBuilder.chunkCentre(key[2], g.verts[0].y)
+			var arr := g.to_arrays(needs_tan)
+			arr[Mesh.ARRAY_VERTEX] = Transform3D(Basis(), -o) * (arr[Mesh.ARRAY_VERTEX] as PackedVector3Array)
+			am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
 			var mi := MeshInstance3D.new()
 			mi.mesh = am
+			mi.position = o
 			mi.material_override = e.mat
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if e.cast else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			if am.get_aabb().size.y < 12.0:
 				mi.visibility_range_end = FloorBuilder.VIS_END
 				mi.visibility_range_end_margin = 20.0
 				mi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
+				FloorBuilder.ranged.append(mi)
 			parent.add_child(mi)
 		groups.clear()

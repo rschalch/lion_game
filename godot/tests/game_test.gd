@@ -38,16 +38,32 @@ func run(root: Node, args: Array):
 		var M := Performance
 		print("PLACE %s fps %.0f  draws %d objs %d prims %dk  cpu %.1f ms" % [p[0], fps, M.get_monitor(M.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), M.get_monitor(M.RENDER_TOTAL_OBJECTS_IN_FRAME), M.get_monitor(M.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1000, M.get_monitor(M.TIME_PROCESS) * 1000])
 		if shots: await load("res://tests/shot.gd").save(root, "%s/%s.png" % [out, p[0]])
-	# story
+	# story: the exit glass holds, then the ten puzzles in order
+	var exitDoor = main.world.doors.filter(func(d): return d.get("exit", false))[0]
+	main.tryExitGlass(exitDoor)
+	print("EXIT GLASS broken=", exitDoor.broken)
 	_place(C.START.f, C.START.x, C.START.z, C.START.yaw)
-	main.setStep(2); main.player.fuses = 3
+	main.setStep(1); main.refreshStep()
+	print("STEP start ", main.G.step, " objective: ", main.objectiveText())
+	main.puzzleSolved("door")
+	print("STEP door ", main.G.step, " door collider off ", main.puzzles.door.collider.off)
+	main.player.fuses = 3
 	main.installFuses()
-	main.consoleAction("light3"); main.consoleAction("cams"); main.consoleAction("pa2"); main.consoleAction("radio"); main.consoleAction("hatch")
-	print("STEP after radio ", main.G.step, " power ", main.G.power)
+	print("STEP fuses ", main.G.step, " power ", main.G.power)
+	for id in ["breaker", "login", "radio", "safe", "pump", "hatch"]:
+		main.puzzleSolved(id)
+		if main.hud.consoleOpen: main.closeConsole(false)
+		print("STEP %s %d power %s hatch %s | %s" % [id, main.G.step, main.G.power, main.world.hatchOpen, main.objectiveText()])
+	main.consoleAction("light3"); main.consoleAction("cams"); main.consoleAction("pa2")
+	main.onArrive(C.ROOF)
+	for id in ["wires", "beacon", "flare"]:
+		main.puzzleSolved(id)
+		print("STEP %s %d | %s" % [id, main.G.step, main.objectiveText()])
+	print("SOLVED ", main.puzzles.count(), "/10")
 	main.sim(20)
 	print("LION ", main.lion.state, " f", main.lion.floor, " pos ", main.lion.pos)
 	_place(8, C.HELIPAD.x, C.HELIPAD.z, 0)
-	main.setStep(5); main.fireFlare()
+	main.fireFlare()
 	main.sim(105)
 	print("FINALE step ", main.G.step, " phase ", main.G.phase, " lion ", main.lion.state, " f", main.lion.floor)
 	main.sim(8)

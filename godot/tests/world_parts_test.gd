@@ -73,7 +73,7 @@ func run(root: Node, args: Array):
 	var ft: Dictionary = W.fountains[0]
 	ft.jets.visible = true
 	WP.updateFountain(ft, 1.3)
-	check(ft.pos[1].y > ft.y + 0.5, "jets moved")
+	check(WP.jetPos(ft, 1, 1.3).y > ft.y + 0.5 and (ft.jets.material_override as ShaderMaterial).get_shader_parameter("t") == 1.3, "jets moved")
 	WP.bench(F, -12, 34, M); WP.planterTree(F, -6, 34, M, rng, true); WP.planterTree(F, -2, 34, M, rng); WP.tree(F, 3, 34, M, rng)
 	WP.cafeTable(F, -12, 38, M, rng); WP.sofa(F, -8, 38, M, rng, PI)
 	# doors

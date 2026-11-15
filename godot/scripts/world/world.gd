@@ -9,6 +9,37 @@ static var SD: float = C.DEPTH
 const DOOR_H := 4.3
 static var litCache := {}
 static var neonCache := {}
+static var _sharedMats := {}
+
+## One material per look. Props whose material is never changed afterwards (no flicker, no lamp
+## switching) go through here, so identical ones land in the same floor batch instead of each
+## being its own draw call (P3: ~740 single-use materials per floor).
+static func shared(m: StandardMaterial3D) -> StandardMaterial3D:
+	var key := [m.shading_mode, m.albedo_color, m.albedo_texture, m.emission_enabled, m.emission, m.emission_energy_multiplier,
+		m.emission_texture, m.emission_operator, m.transparency, m.blend_mode, m.disable_fog, m.cull_mode, m.roughness, m.metallic, m.metallic_specular]
+	if not _sharedMats.has(key): _sharedMats[key] = m
+	return _sharedMats[key]
+
+## A glowing (non-tone-mapped) material: shared when it will never flicker, else its own.
+static func glowMat(color, flickers: bool) -> StandardMaterial3D:
+	var m := Mat.basic({"color": color, "toneMapped": false})
+	return m if flickers else shared(m)
+
+## A neon sign that won't flicker moves onto a shared atlas page (Tex.neonCell): a plane with the
+## cell's uvs and the page's material, so it merges into the floor batch with the other signs.
+## A flickering one keeps its own texture and material (main dims it on its own).
+static func neonFlick(ns: Dictionary, flickers: bool) -> void:
+	if flickers: return
+	var sg: Array = ns.sign
+	var cell := Tex.neonCell(sg[0], sg[1], sg[2], sg[3])
+	var uv: Dictionary = cell.uv
+	var g := Geo.plane(ns.w, ns.h).duplicate_geo()   # plane() is cached: never edit it in place
+	for i in g.uvs.size():
+		var a := g.uvs[i]
+		g.uvs[i] = Vector2(uv.u1 if a.x != 0 else uv.u0, uv.v1 if a.y != 0 else uv.v0)
+	(ns.mesh as MeshInstance3D).free()
+	ns.mat = cell.mat
+	ns.mesh = Geo.mesh_node(g, ns.mat)
 
 static func litMat(color) -> StandardMaterial3D:
 	var key = color
@@ -53,9 +84,10 @@ static func neonSign(rng, f: int, text: String, color, o: Dictionary = {}) -> Di
 	var fonts: Array = Tex.NEON_FONTS
 	var font = fonts[int(floor(rng.next() * fonts.size()))]
 	var icon = o.icon if o.has("icon") else iconFor(text, rng)
-	var tex = Tex.neonSignTexture(text, "#" + Mat.col(color).to_html(false), {"font": font, "icon": icon})
+	var hex := "#" + Mat.col(color).to_html(false)
+	var tex = Tex.neonSignTexture(text, hex, {"font": font, "icon": icon})
 	var mat := Mat.basic({"map": tex, "toneMapped": false, "color": Color(1.35, 1.35, 1.35)})
-	return {"mesh": Geo.mesh_node(Geo.plane(w, h), mat), "mat": mat}
+	return {"mesh": Geo.mesh_node(Geo.plane(w, h), mat), "mat": mat, "sign": [text, hex, font, icon], "w": w, "h": h}
 
 static var _meatRe: RegEx = null
 static var MEAT_RE: RegEx:
@@ -186,11 +218,11 @@ static func buildWorld(scene: Node3D) -> Dictionary:
 	var M := makeMaterials()
 	var W := {
 		"root": root, "M": M, "floors": [], "links": [], "lightSources": [], "litZones": [], "openStores": [], "closedStores": [], "doors": [], "fountains": [],
-		"elevator": {"doors": []}, "breakerLamps": [], "hatch": null, "helipadLamps": null, "beacon": null, "neonMats": [], "torchShops": [], "foodSpots": [], "meatStores": [],
+		"elevator": {"doors": []}, "breakerLamps": [], "hatch": null, "helipadLamps": null, "beacon": null, "neonMats": [], "torchShops": [], "foodSpots": [], "meatStores": [], "cage": null,
 	}
 	# footprintEdges(inFootprint) via the precomputed C.GROUNDS raster (cell centres in the footprint
 	# are exactly the cells marked 1): the same segments in ~1/10 of the time
-	var edges := WB.footprintEdges(func(x: float, z: float) -> bool: return C.groundsAt(x, z) == 1)
+	var edges := WB.footprintEdgesGrid(C.GROUNDS, 1)
 	for f in range(0, C.ROOF + 1): W.floors.append(FloorBuilder.new(f, root))
 	var parkEdges := edges.duplicate(true)   # inPark is inFootprint (config.js), so the outline is the same
 	WP.buildParking(W, M, rng, parkEdges)
@@ -535,10 +567,10 @@ static func staffCorridor(ctx: Dictionary, F: Frame, x0: float, s: int, back: fl
 	var r: float = rng.next()
 	if r < 0.35:
 		var red := r < 0.15
-		var mat := Mat.basic({"color": 0xff3020 if red else 0xe8f0ff, "toneMapped": false})
+		var flick = (("strobe" if rng.next() < 0.4 else false) if red else "dying")
+		var mat := World.glowMat(0xff3020 if red else 0xe8f0ff, flick is String)
 		F.box(x0 + 6, STORE_CEIL - 0.1, zc, 0.3 if red else 1.6, 0.08, 0.3 if red else 0.2, mat, {"collide": false, "ceil": true, "cast": false})
 		var p := F.pt(x0 + 6, zc)
-		var flick = (("strobe" if rng.next() < 0.4 else false) if red else "dying")
 		W.lightSources.append({"f": f, "x": p.x, "y": f * C.H + STORE_CEIL - 0.5, "z": p.z, "color": Mat.col(0xff2a1a if red else 0xdfe8ff), "intensity": 5 if red else 9, "distance": 10, "on": true, "flicker": flick, "signMat": mat})
 	var c: float = rng.next()
 	if c < 0.22: F.box(x0 + 2 + rng.next() * 8, 0.45, s * (back - 0.55), 1.3, 0.9, 0.8, M.wood, {"opaque": "low"})            # crates
@@ -562,10 +594,11 @@ static func buildStaffDoor(ctx: Dictionary, F: Frame, x0: float, s: int) -> void
 		F.box(rx, 1.1, Z.call(6), 1.2, 2.2, 8.5, M.shelf)
 		for k in 6: F.box(rx, 0.5 + (k % 3) * 0.7, Z.call(2.6 + (k / 3) * 4 + rng.next()), 0.9, 0.5, 1.1, M.wood, {"collide": false})
 	F.box(x0 + 5, 0.3, Z.call(5.5), 1.4, 0.6, 1.2, M.wood, {"opaque": "low"})
-	var mat := Mat.basic({"color": 0xff3020, "toneMapped": false})
+	var strobe: bool = rng.next() < 0.5
+	var mat := World.glowMat(0xff3020, strobe)
 	F.box(cx, STORE_CEIL - 0.1, Z.call(3), 0.3, 0.1, 0.3, mat, {"collide": false, "ceil": true})
 	var p := F.pt(cx, Z.call(3))
-	W.lightSources.append({"f": f, "x": p.x, "y": f * C.H + STORE_CEIL - 0.5, "z": p.z, "color": Mat.col(0xff2a1a), "intensity": 4, "distance": 9, "on": true, "flicker": "strobe" if rng.next() < 0.5 else false, "signMat": mat})
+	W.lightSources.append({"f": f, "x": p.x, "y": f * C.H + STORE_CEIL - 0.5, "z": p.z, "color": Mat.col(0xff2a1a), "intensity": 4, "distance": 9, "on": true, "flicker": "strobe" if strobe else false, "signMat": mat})
 	F.wander(cx, Z.call(6))
 
 ## Restrooms: women's and men's, tiled, mirrors over the sinks, a row of stalls with doors ajar.
@@ -688,10 +721,11 @@ static func vending(ctx: Dictionary, F, x: float, z: float, side: int) -> void:
 	var M: Dictionary = ctx.M
 	var rng = ctx.rng
 	F.box(x, 0.95, z, 1.0, 1.9, 0.8, M.vend[int(floor(rng.next() * M.vend.size()))])
-	var mat := Mat.basic({"color": 0xbfe0ff, "toneMapped": false})
+	var dying: bool = rng.next() < 0.4
+	var mat := World.glowMat(0xbfe0ff, dying)
 	F.box(x - 0.12, 1.15, z - side * 0.41, 0.6, 1.3, 0.02, mat, {"collide": false, "cast": false})
 	var p: Dictionary = F.pt(x, z - side * 0.9)
-	W.lightSources.append({"f": f, "x": p.x, "y": f * C.H + 1.2, "z": p.z, "color": Mat.col(0x9fd0ff), "intensity": 3, "distance": 6, "on": true, "flicker": "dying" if rng.next() < 0.4 else false, "signMat": mat})
+	W.lightSources.append({"f": f, "x": p.x, "y": f * C.H + 1.2, "z": p.z, "color": Mat.col(0x9fd0ff), "intensity": 3, "distance": 6, "on": true, "flicker": "dying" if dying else false, "signMat": mat})
 
 # ---- split levels and mezzanines ---------------------------------------------------------------
 ## Walkable raised surfaces (stairs, cinema tiers, platforms, decks) are colliders flagged `walk`:
@@ -834,9 +868,11 @@ static func buildCorner(ctx: Dictionary, g: Dictionary) -> void:
 	var color: int = e[1]
 	var icon: String = e[2]
 	var ns := neonSign(rng, f, name, color, {"w": 6, "h": 1.5, "icon": icon})
+	var fl: bool = rng.next() < 0.3
+	neonFlick(ns, fl)
 	var mesh: MeshInstance3D = ns.mesh
 	mesh.position = Vector3(ox, 3.4, c.z); mesh.rotation.y = -PI / 2 if ox > 0 else PI / 2; B.add(mesh)
-	W.neonMats.append({"mat": ns.mat, "f": f, "flicker": rng.next() < 0.3})
+	W.neonMats.append({"mat": ns.mat, "f": f, "flicker": fl})
 	W.lightSources.append({"f": f, "x": ox - signf(ox) * 2, "y": f * C.H + 3.4, "z": c.z, "color": Mat.col(color), "intensity": 7, "distance": 11, "on": true})
 	B.wanderPoints.append({"x": c.x + 6, "z": c.z + 6}); B.wanderPoints.append({"x": c.x - 6 if oz > 0 else c.x + 6, "z": c.z - 6})
 
@@ -905,8 +941,10 @@ static func buildAnchor(ctx: Dictionary, a: Dictionary) -> void:
 	elif type == "arcade": so.icon = "bolt"
 	elif type == "foodhall": so.icon = "fork"
 	var sg := neonSign(rng, f, brand, bcol, so)
+	var fl: bool = rng.next() < 0.3
+	neonFlick(sg, fl)
 	sg.mesh.position = Vector3(Wd / 2, 5.65, -0.05); sg.mesh.rotation.y = PI; A.add(sg.mesh, true)
-	W.neonMats.append({"mat": sg.mat, "f": f, "flicker": rng.next() < 0.3})
+	W.neonMats.append({"mat": sg.mat, "f": f, "flicker": fl})
 	W.lightSources.append(_at(A.pt(Wd / 2, -3), {"f": f, "y": f * C.H + 5, "color": Mat.col(bcol), "intensity": 10, "distance": 14, "on": true}))
 	# power lights, a couple of display lights left on, one dying tube
 	var z := 8.0
@@ -1001,11 +1039,12 @@ static func deptInside(H2: Dictionary, a: Dictionary, store: Dictionary) -> void
 			var tz := 20.0
 			while tz < 50:
 				for y in [1.2, 2.3]:
-					var h: float = 0.55 + rng.next() * 0.1
-					var l: float = 0.25 + rng.next() * 0.25
-					var mat := Mat.basic({"color": _hsl(h, 0.3, l), "toneMapped": false})
+					var h: float = snappedf(0.55 + rng.next() * 0.1, 0.02)    # steps too small to see,
+					var l: float = snappedf(0.25 + rng.next() * 0.25, 0.025)  # few enough to share
+					var fl: bool = rng.next() < 0.3
+					var mat := World.glowMat(_hsl(h, 0.3, l), fl)
 					A.box(x, y, tz, 0.04, 1.0, 1.9, mat, {"collide": false, "cast": false})
-					if rng.next() < 0.3: W.neonMats.append({"mat": mat, "f": f, "flicker": true})
+					if fl: W.neonMats.append({"mat": mat, "f": f, "flicker": true})
 				tz += 2.2
 	# fitting rooms at the back
 	for i in 5:
@@ -1074,9 +1113,10 @@ static func marketInside(H2: Dictionary, store: Dictionary) -> void:
 	x = 2.0
 	while x < 22:
 		A.box(x, 1.0, D - 1.0, 2.3, 2.0, 1.2, M.steel)
-		var mat := Mat.basic({"color": 0x6ab8ff, "toneMapped": false})
+		var fl: bool = rng.next() < 0.35
+		var mat := World.glowMat(0x6ab8ff, fl)
 		A.box(x, 1.1, D - 1.62, 2.0, 1.6, 0.02, mat, {"collide": false, "cast": false})
-		W.neonMats.append({"mat": mat, "f": f, "flicker": rng.next() < 0.35})
+		W.neonMats.append({"mat": mat, "f": f, "flicker": fl})
 		x += 2.5
 	W.lightSources.append(_at(A.pt(8, D - 4), {"f": f, "y": f * C.H + 1.6, "color": Mat.col(0x6ab8ff), "intensity": 8, "distance": 12, "on": true, "flicker": "dying"}))
 	# the butcher counter
@@ -1108,8 +1148,10 @@ static func foodHallInside(H2: Dictionary, store: Dictionary) -> void:
 			A.box(x, 0.55, z, 1.4, 1.1, 8, M.counter, {"opaque": "low"})
 			A.box(23.4 if side else 0.6, 2.4, z, 0.4, 4.8, 8, M.wallDark)
 			var sg := neonSign(rng, f, name, color, {"w": 5.5, "h": 1.4})
+			var sfl: bool = rng.next() < 0.35
+			neonFlick(sg, sfl)
 			sg.mesh.position = Vector3(23.15 if side else 0.85, 3.9, z); sg.mesh.rotation.y = -PI / 2 if side else PI / 2; A.add(sg.mesh)
-			W.neonMats.append({"mat": sg.mat, "f": f, "flicker": rng.next() < 0.35})
+			W.neonMats.append({"mat": sg.mat, "f": f, "flicker": sfl})
 			var lp := A.pt(20 if side else 4, z)
 			var on: bool = rng.next() < 0.6
 			var fl: bool = rng.next() < 0.3
@@ -1237,11 +1279,13 @@ static func arcadeInside(H2: Dictionary, store: Dictionary) -> void:
 				z += 1.3; continue
 			var faceX := (1 if x < 4 else -1) if x < 12 else (-1 if x > 20 else 1)
 			A.box(x, 0.95, z, 0.9, 1.9, 1.0, M.cabinet[int(floor(rng.next() * M.cabinet.size()))])
-			var col := _hsl(rng.next(), 0.9, 0.55)
-			var mat := Mat.basic({"color": col, "toneMapped": false})
+			var col := _hsl(snappedf(rng.next(), 1.0 / 24), 0.9, 0.55)   # 24 hues: enough variety, shareable
+			var marquee: int = [0xff3fa4, 0x3fd8ff, 0xffd27a, 0x9cff8a][int(floor(rng.next() * 4))]
+			var fl: bool = rng.next() < 0.35
+			var mat := World.glowMat(col, fl)
 			A.box(x + faceX * 0.46, 1.4, z, 0.02, 0.6, 0.75, mat, {"collide": false, "cast": false})
-			A.box(x + faceX * 0.46, 1.85, z, 0.02, 0.18, 0.85, neonMat([0xff3fa4, 0x3fd8ff, 0xffd27a, 0x9cff8a][int(floor(rng.next() * 4))]), {"collide": false, "cast": false})
-			if rng.next() < 0.35: W.neonMats.append({"mat": mat, "f": f, "flicker": true})
+			A.box(x + faceX * 0.46, 1.85, z, 0.02, 0.18, 0.85, neonMat(marquee), {"collide": false, "cast": false})
+			if fl: W.neonMats.append({"mat": mat, "f": f, "flicker": true})
 			if rng.next() < 0.12: W.lightSources.append(_at(A.pt(x + faceX * 1.2, z), {"f": f, "y": f * C.H + 1.5, "color": col, "intensity": 3, "distance": 6, "on": true, "flicker": "strobe"}))
 			z += 1.3
 	# claw machines, air hockey, a dance machine

@@ -127,13 +127,14 @@ func _updateScript(dt: float) -> void:
 func update(dt: float, input, floorColliders: Array, sens: float, onStep: Callable) -> void:
 	yaw -= input.dx * sens
 	pitch = clampf(pitch - input.dy * sens, -1.45, 1.45)
-	if input.consume("KeyF") and battery > 0: flashlight = not flashlight
+	# no F/C while a panel has the keyboard (typing a login must not toggle the torch or crouch)
+	if not frozen and input.consume("KeyF") and battery > 0: flashlight = not flashlight
 	if flashlight:
 		battery = maxf(0.0, battery - dt / 4500.0) # ~75 minutes on a full battery
 		if battery <= 0: flashlight = false
 	if scripted: speed = 0.0; sprinting = false; _updateScript(dt); return
 	if mantle: _updateMantle(dt, onStep); return
-	if input.consume("KeyC"): crouching = not crouching
+	if not frozen and input.consume("KeyC"): crouching = not crouching
 
 	var f := 0.0
 	var r := 0.0

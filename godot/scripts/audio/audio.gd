@@ -9,15 +9,26 @@ extends Node
 ## Usage: var audio := AudioEngine.new(); add_child(audio); audio.init()  (init = the JS start-button call)
 
 # Lion recordings by kind (see assets/audio/CREDITS.md for where each comes from).
+## The lion's voice has three moods (MOOD_*), each with its own clips, pitch and mix. The clips
+## were sorted by measuring them (ffmpeg aspectralstats): the calm ones are low and tonal
+## (centroid ~500-1300 Hz), the furious ones bright and raspy (centroid 1900-2300 Hz, noisy).
+const MOOD_CALM := 0   # it doesn't see you: rumbles, moans, territorial roaring bouts
+const MOOD_HUNT := 1   # it sees you: hostile growls and snarls
+const MOOD_RAGE := 2   # about to attack: the harshest snarls and snarling roars, louder and in your face
 const LION := {
 	"bout": ["roar_seq_a", "roar_seq_b"],
 	"grunts": ["grunts", "grunts2"],
-	"roar": ["roar1", "roar2", "roar3", "roar4", "roar5", "roar6", "roar7", "roar8", "roar9"],
-	"snarl": ["snarl1", "snarl2", "snarl3", "snarl4", "snarl5", "snarl6", "snarl7"],
-	"growl": ["growl1", "growl2", "growl3", "growl4", "growl5", "growl6", "growl10", "moan3", "moan4", "moan5", "moan6", "moan7"],
-	"growlLong": ["moan1", "moan2", "growl1", "growl3", "growl5", "growl6", "growl7", "growl8", "growl9"],
+	"roar": [["roar3", "roar4", "roar8", "roar9"], ["roar3", "roar4", "roar6", "roar7", "roar8"], ["roar5", "roar1", "roar2", "roar6", "roar7"]],
+	"snarl": [["snarl2", "snarl3", "snarl6"], ["snarl2", "snarl3", "snarl5", "snarl6", "snarl7"], ["snarl4", "snarl1", "roar5", "snarl5", "growl1", "moan7"]],
+	"growl": [["moan3", "moan4", "moan5", "moan6", "growl5", "growl7", "growl8"], ["growl2", "growl3", "growl4", "growl6", "growl9", "growl10", "snarl6"], ["snarl4", "snarl1", "growl1", "snarl5", "snarl7", "moan7"]],
+	"growlLong": [["moan1", "moan2", "growl5", "growl7", "growl8"], ["growl3", "growl6", "growl9", "growl10", "snarl6", "snarl7"], ["snarl7", "growl1", "snarl6", "moan7"]],
 	"huff": ["huff1", "huff2", "huff3"],
 }
+## per mood: playback rate range (lower = deeper and lazier), gain, and the room (boom = echo;
+## a furious lion is dry and right on top of you)
+const MOOD_RATE := [[0.86, 0.96], [0.95, 1.04], [1.02, 1.10]]
+const MOOD_GAIN := [0.9, 1.0, 1.2]
+const MOOD_ROUTE := [{"ref": 6.0, "roll": 0.9, "boom": 0.35}, {"ref": 6.0, "roll": 1.0, "boom": 0.25}, {"ref": 9.0, "roll": 1.0, "boom": 0.12}]
 const SFX_NAMES := ["impactGlass_heavy", "impactGlass_medium", "impactMetal_heavy", "impactSoft_heavy", "impactSoft_medium", "impactPunch_medium"]
 const STEP_COUNTS := {"tile": 11, "store": 12, "metal": 8, "gravel": 12}
 const LION_VOICES := 8 # concurrent lion sounds (each has its own filter buses)
@@ -71,6 +82,7 @@ class Voice:
 	var tc := 0.0
 	var started := false
 	var lionBus := -1
+	var minor := false # a small lion sound (sniff, chain): the first to give up its bus
 	var loop := false
 	var dead := false
 
@@ -166,7 +178,8 @@ func _loadSamples() -> void:
 	var names: Array = []
 	for k in LION:
 		for n in LION[k]:
-			if not names.has(n): names.append(n)
+			for m in (n if n is Array else [n]):
+				if not names.has(m): names.append(m)
 	names.append("roar_far")
 	for n in names:
 		var s = load("res://assets/audio/lion/%s.mp3" % n)
@@ -390,11 +403,19 @@ func _pick(names: Array):
 #  - close (inside ~14 m): louder than the rolloff alone, chest-deep lows and the rasp on top,
 #    and almost no reverb: a lion next to you sounds next to you, not down a hall;
 #  - far: the air takes the highs, and more and more of what you hear is the mall's echo.
-func _lionRoute(stream: AudioStream, pos, power: float, route := {}, when := 0.0, pitch := 1.0) -> Voice:
-	if _lionBusFree.is_empty(): # steal the oldest lion voice
+func _lionRoute(stream: AudioStream, pos, power: float, route := {}, when := 0.0, pitch := 1.0, minor := false) -> Voice:
+	if _lionBusFree.is_empty():
+		# all 8 buses busy: a small sound (sniff, chain rattle) just doesn't play; anything else
+		# takes the oldest small sound's bus, and only failing that the oldest voice (cutting a
+		# roar off mid-clip was the usual result when chain rattles could steal too)
+		if minor: return null
+		var victim: Voice = null
 		for v in _voices:
-			if v.lionBus >= 0:
-				_release(v); _voices.erase(v); break
+			if v.lionBus >= 0 and v.minor: victim = v; break
+		if victim == null:
+			for v in _voices:
+				if v.lionBus >= 0: victim = v; break
+		if victim: _release(victim); _voices.erase(victim)
 	if _lionBusFree.is_empty(): return null
 	var ref: float = route.get("ref", 10.0); var roll: float = route.get("roll", 0.7); var boom: float = route.get("boom", 0.35)
 	var occ := lionOccl; var d := _lionDist(pos)
@@ -412,32 +433,35 @@ func _lionRoute(stream: AudioStream, pos, power: float, route := {}, when := 0.0
 	var wb := AudioServer.get_bus_index("LionWet%d" % bi)
 	(AudioServer.get_bus_effect(wb, 0) as AudioEffectFilter).cutoff_hz = cut
 	var v := _voice(stream, pos, power * boost, power * boom * power * wet, when, pitch, "LionDry%d" % bi, "LionWet%d" % bi)
-	v.lionBus = bi; v.ref = ref; v.roll = roll; v.maxd = 400.0
+	v.lionBus = bi; v.ref = ref; v.roll = roll; v.maxd = 400.0; v.minor = minor
 	return v
 
 # Full roar: one huge call, then the trailing series of grunts lions are known for.
 # (The JS has a synthesized fallback for when the recordings fail to load; here they are always
 # loaded, and lion voices are never synthesized.)
-func roar(pos, power := 1.0, grunts := true) -> void:
+func roar(pos, power := 1.0, grunts := true, mood := MOOD_CALM) -> void:
 	if not ctx: return
-	if grunts:
+	mood = clampi(mood, 0, 2)
+	if grunts and mood == MOOD_CALM: # the territorial bout is a call into the dark, not at you
 		# far off, sometimes a whole roaring bout recorded in the wild at a distance (its grunts included)
 		if _lionDist(pos) > 45.0 and randf() < 0.45 and _clip(["roar_far"], pos, power * 1.1, {"maxDur": 26.0 + randf() * 16.0, "route": {"boom": 0.55}}) > 0.0: return
 		var d := _clip(LION.bout, pos, power, {"route": {"boom": 0.6}})
 		if d > 0.0:
 			_clip(LION.grunts, pos, power * 0.8, {"when": d + 0.4, "maxDur": 9.0 + randf() * 10.0, "route": {"boom": 0.5}})
 			return
-	else: _clip(LION.roar, pos, power, {"route": {"boom": 0.55}})
+	_clip(LION.roar[mood], pos, power * MOOD_GAIN[mood], {"rate": MOOD_RATE[mood], "route": {"boom": [0.55, 0.4, 0.2][mood], "ref": [10.0, 10.0, 14.0][mood]}})
 
 # Close-range aggressive snarl: higher, raspier, lots of air.
-func snarl(pos, power := 0.8) -> void:
+func snarl(pos, power := 0.8, mood := MOOD_HUNT) -> void:
 	if not ctx: return
-	_clip(LION.snarl, pos, power, {"route": {"ref": 6.0, "roll": 1.0, "boom": 0.25}})
+	mood = clampi(mood, 0, 2)
+	_clip(LION.snarl[mood], pos, power * MOOD_GAIN[mood], {"rate": MOOD_RATE[mood], "route": MOOD_ROUTE[mood]})
 
-func growl(pos, power := 0.6, dur := 1.8) -> void:
+func growl(pos, power := 0.6, dur := 1.8, mood := MOOD_CALM) -> void:
 	if not ctx: return
-	var pool: Array = LION.growlLong if dur > 2.5 else LION.growl
-	_clip(pool, pos, power, {"maxDur": dur + 1.5, "route": {"ref": 6.0, "roll": 0.9, "boom": 0.25}})
+	mood = clampi(mood, 0, 2)
+	var pool: Array = LION.growlLong[mood] if dur > 2.5 else LION.growl[mood]
+	_clip(pool, pos, power * MOOD_GAIN[mood], {"maxDur": dur + 1.5, "rate": MOOD_RATE[mood], "route": MOOD_ROUTE[mood]})
 
 # charging: hard rasping huffs
 func huff(pos, power := 0.8) -> void:
@@ -448,7 +472,7 @@ func _synLion(name: String, pos, vol: float, route: Dictionary) -> void:
 	if not synthReady: return
 	var list: Array = synth[name]
 	var b: Dictionary = list[randi() % list.size()]
-	var v := _lionRoute(b.stream, pos, vol, route, 0.02)
+	var v := _lionRoute(b.stream, pos, vol, route, 0.02, 1.0, true)
 	if v: v.gain *= b.k
 
 func sniff(pos, vol := 0.4) -> void: # quick nasal inhales
@@ -536,7 +560,8 @@ func fountain(pos) -> Handle:
 func _fountainVoice(pos) -> Voice:
 	var b: Dictionary = synth["fountain"][0]
 	var v := _voice(b.stream, pos, b.k, 0.0)
-	v.loop = true; v.ref = 4.0; v.roll = 1.3; v.maxd = 10000.0
+	v.loop = true; v.endT = 1e9   # _voice timed it to one pass of the buffer; it runs until stop()
+	v.ref = 4.0; v.roll = 1.3; v.maxd = 10000.0
 	v.level = 0.0; v.target = 0.22; v.tc = 1.5
 	return v
 
@@ -606,7 +631,8 @@ func helicopter() -> Handle:
 	if not ctx or not synthReady: return null
 	var b: Dictionary = synth["helicopter"][0]
 	var v := _voice(b.stream, listener, b.k, 0.0)
-	v.loop = true; v.ref = 15.0; v.roll = 1.0; v.maxd = 10000.0
+	v.loop = true; v.endT = 1e9   # runs until stop(), not one 2 s pass
+	v.ref = 15.0; v.roll = 1.0; v.maxd = 10000.0
 	v.level = 0.0; v.target = 0.0; v.tc = 0.3
 	return Handle.new(self, v, 0.0)
 

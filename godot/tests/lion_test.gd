@@ -10,9 +10,9 @@ class StubAudio:
 	func _c(n: String, p) -> void:
 		assert(p is Dictionary and p.has("x") and p.has("y") and p.has("z"))
 		calls[n] = calls.get(n, 0) + 1
-	func roar(p, power = 1.0, grunts = true): _c("roar", p)
-	func snarl(p, v = 1.0): _c("snarl", p)
-	func growl(p, v = 1.0, d = 1.0): _c("growl", p)
+	func roar(p, power = 1.0, grunts = true, mood = 0): _c("roar", p)
+	func snarl(p, v = 1.0, mood = 1): _c("snarl", p)
+	func growl(p, v = 1.0, d = 1.0, mood = 0): _c("growl", p)
 	func sniff(p, v = 1.0): _c("sniff", p)
 	func scratch(p, v = 1.0): _c("scratch", p)
 	func clank(p, v = 1.0): _c("clank", p)
@@ -88,6 +88,15 @@ func run(root, _args):
 	check(lion.gltf != null, "GLB lion loaded and bound")
 	if lion.gltf: check(lion.gltf.joints.head != null and lion.gltf.joints.jaw != null and lion.gltf.joints.legs[3][2] != null and lion.gltf.joints.tail[3] != null, "all GLB joints mapped")
 	lion.reset({"f": 4, "x": -30.0, "z": 0.0})
+	# its voice: calm when it can't see you, hostile when it can, furious when it's about to attack
+	var P0 := {"pos": Vector3(0, 4 * C.H, 0), "floor": 4}
+	lion.player = P0; lion.vis = 0.0; lion.dist = 40.0
+	lion.state = Lion.ST.WANDER; check(lion._mood() == AudioEngine.MOOD_CALM, "voice: calm when it doesn't see you")
+	lion.vis = 0.6; check(lion._mood() == AudioEngine.MOOD_HUNT, "voice: hostile when it sees you")
+	lion.state = Lion.ST.STALK; lion.dist = 15.0; check(lion._mood() == AudioEngine.MOOD_HUNT, "voice: hostile while stalking at a distance")
+	lion.dist = 4.0; check(lion._mood() == AudioEngine.MOOD_RAGE, "voice: furious when it's on top of you")
+	lion.state = Lion.ST.CHARGE; lion.dist = 30.0; check(lion._mood() == AudioEngine.MOOD_RAGE, "voice: furious on the charge")
+	lion.state = Lion.ST.WANDER; lion.vis = 0.0
 	player = {"pos": Vector3(60, 4 * C.H, 40), "floor": 4, "scripted": null, "ramp": null, "crouching": false, "lift": 0.0,
 		"flashlight": false, "speed": 0.0, "sprinting": false}
 
@@ -95,7 +104,8 @@ func run(root, _args):
 	var tq := Time.get_ticks_usec()
 	step(20)
 	print("20 s of wandering: %.1f ms per update avg" % ((Time.get_ticks_usec() - tq) / 1000.0 / 600))
-	check(lion.state == Lion.ST.WANDER, "wanders when alone (%s)" % [seen])
+	check(lion.state in [Lion.ST.WANDER, Lion.ST.FORAGE, Lion.ST.SEARCH], "prowls when alone: roams or hunts for food (%s)" % [seen])
+	check(lion.hunger > 0.6 and lion.aggression > 0.0, "hungrier and angrier by the minute (hunger %.2f, aggr %.2f)" % [lion.hunger, lion.aggression])
 	var moved := Vector2(lion.pos.x + 30, lion.pos.z).length()
 	print("  moved %.1f m from spawn, floor %d" % [moved, lion.floor])
 
@@ -121,14 +131,45 @@ func run(root, _args):
 	check(music.stingers >= 1 and audio.calls.get("roar", 0) >= 1, "charge roar + stinger")
 	lion._animate(0.033, player) # the death camera keeps animating it
 
-	# 4) thrown meat -> forage -> feed -> rest
+	# 3b) it didn't know you were there: you're crouched in the dark 4 m ahead of it. A surprise
+	# for it too: a stand-off in a crouch, snarling, not an instant kill
+	lion.reset({"f": 4, "x": -40.0, "z": -35.0}); seen.clear(); lion.heading = PI / 2
+	player.pos = Vector3(-36, 4 * C.H, -35); player.flashlight = false; player.crouching = true; player.speed = 0.0
+	var k0 := killed
+	var dark := {"playerLit": false, "flashOnLion": false}
+	step(6, dark, Lion.ST.MENACE)
+	check(lion.state == Lion.ST.MENACE and lion.men.startle > 0, "startled at 4 m: a stand-off (%s)" % [seen])
+	var sn0: int = audio.calls.get("snarl", 0)
+	step(1.0, dark)
+	check(killed == k0 and lion.curSpeed < 0.3 and lion.posture > 0.7 and lion.state == Lion.ST.MENACE,
+		"frozen in a crouch facing you, not attacking (speed %.2f posture %.2f)" % [lion.curSpeed, lion.posture])
+	check(killed == k0 and audio.calls.get("snarl", 0) + audio.calls.get("roar", 0) > sn0, "snarls and roars at you during the stand-off")
+	# step in on it during the stand-off: now it attacks
+	var to := Vector3(lion.pos.x - player.pos.x, 0, lion.pos.z - player.pos.z)
+	player.pos += to - to.normalized() * 2.3; player.speed = 1.0
+	step(3.0, dark, Lion.ST.KILL)
+	check(seen.has(Lion.ST.CHARGE) and lion.state == Lion.ST.KILL, "step in on it: now it attacks (%s)" % [seen])
+	player.crouching = false; player.speed = 0.0
+	# how the stand-off ends: crouched low you look like prey; upright with the light in its eyes
+	# you're a threat it would rather avoid (and hunger tips it)
+	var h0 := lion.hunger; var a0 := lion.aggression
+	lion.hunger = 0.2; lion.aggression = 0.1
+	var crouched: Vector2 = lion.standOffOdds({"crouching": true}, false)
+	var upright: Vector2 = lion.standOffOdds({"crouching": false}, true)
+	check(crouched.x > upright.x + 0.4 and upright.y > 0.5 and crouched.y == 0.0,
+		"crouched reads as prey (attack %.2f), upright with the light as a threat (attack %.2f, gives way %.2f)" % [crouched.x, upright.x, upright.y])
+	lion.hunger = 1.0; lion.aggression = 1.0
+	check(lion.standOffOdds({"crouching": false}, true).x > upright.x, "a starving, furious lion is likelier to attack")
+	lion.hunger = h0; lion.aggression = a0
+
+	# 4) thrown meat -> forage -> feed -> straight back on the prowl
 	lion.reset({"f": 4, "x": -30.0, "z": 0.0}); seen.clear(); player.flashlight = false
 	player.pos = Vector3(70, 4 * C.H, 50); lion.awareness = 0
 	lion.meats.append({"f": 4, "x": -20.0, "z": -15.0, "landed": true, "eaten": false, "mesh": null})
 	step(40)
 	print("  sequence: ", seen)
 	check(seen.has(Lion.ST.FORAGE) and seen.has(Lion.ST.FEED) and fed == 1 and lion.meats[0].eaten, "meat: forage -> feed (onFeed, eaten)")
-	check(seen.has(Lion.ST.REST), "rests after eating (sated %.0f s)" % lion.sated)
+	check(lion.hunger >= 0.45 and lion.state != Lion.ST.FEED and lion.state != Lion.ST.IDLE, "never lies down after eating: back on the prowl (%s, hunger %.2f)" % [lion.state, lion.hunger])
 
 	# 5) the player escapes up the ladder -> it tries, fails, frenzy, search
 	var L: Dictionary = C.LADDER

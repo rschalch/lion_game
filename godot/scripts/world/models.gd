@@ -139,6 +139,29 @@ static func put(F, name: String, x: float, y: float, z: float, ry: float = 0.0, 
 	for p in parts(name, scaleFor(name, o), o.get("tint", {})):
 		F.geo(p[0], p[1], x, y, z, gopt)
 
+static var _instMeshes := {}
+## The model as one ArrayMesh (a surface per material), for MultiMesh instancing.
+static func instMesh(name: String, s: float, tint: Dictionary = {}) -> ArrayMesh:
+	var key := "%s|%.4f|%s" % [name, s, str(tint)]
+	if _instMeshes.has(key): return _instMeshes[key]
+	var am := ArrayMesh.new()
+	for p in parts(name, s, tint):
+		am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, (p[0] as Geo).to_arrays(false))
+		am.surface_set_material(am.get_surface_count() - 1, p[1])
+	_instMeshes[key] = am
+	return am
+
+## Like put(), but drawn as an instance (FloorBuilder.instance): for models placed by the hundred.
+static func putInstanced(F, name: String, x: float, y: float, z: float, ry: float = 0.0, o: Dictionary = {}) -> void:
+	var B: FloorBuilder = F.B if F is Frame else F
+	var px := x
+	var pz := z
+	if F is Frame:
+		var p: Dictionary = F.pt(x, z); px = p.x; pz = p.z
+		ry += Frame.RY[F.rot]
+	var t := Transform3D(Basis.from_euler(Vector3(0, ry, 0), EULER_ORDER_YXZ), Vector3(px, y + B.y0, pz))
+	B.instance(instMesh(name, scaleFor(name, o), o.get("tint", {})), t, o.get("cast", true))
+
 ## A standalone node (for things that move or get removed: pickups, cars that get hit).
 static func node(name: String, o: Dictionary = {}) -> Node3D:
 	var root := Node3D.new()

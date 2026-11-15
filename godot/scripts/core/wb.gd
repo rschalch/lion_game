@@ -52,14 +52,22 @@ static func footprintEdges(inFn: Callable = Callable()) -> Array:
 	for j in N:
 		for i in N:
 			grid[j * N + i] = 1 if fn.call(-EXT + i + 0.5, -EXT + j + 0.5) else 0
-	var inside := func(i: int, j: int) -> bool:
-		return i >= 0 and j >= 0 and i < N and j < N and grid[j * N + i] == 1
+	return footprintEdgesGrid(grid, 1)
+
+## The same from a raster already made (N x N cells of 1 m over the mall square, inside where the
+## cell is v): C.GROUNDS with v = 1 is the footprint. Plain loops, no per-cell calls (P7: 320 ms
+## through ~200k lambda calls before).
+static func footprintEdgesGrid(grid: PackedByteArray, v: int) -> Array:
+	var N := int(C.EXT * 2)
+	var EXT := C.EXT
 	var segs: Array = []
 	for j in N + 1:
 		var run = null
+		var up := (j - 1) * N
+		var dn := j * N
 		for i in N + 1:
-			var a: bool = inside.call(i, j - 1) if i < N else false
-			var b: bool = inside.call(i, j) if i < N else false
+			var a := i < N and j > 0 and grid[up + i] == v
+			var b := i < N and j < N and grid[dn + i] == v
 			var edge := 0 if a == b else (1 if b else -1)
 			if edge != 0 and run and run.inside == edge: run.b = -EXT + i + 1
 			else:
@@ -68,8 +76,8 @@ static func footprintEdges(inFn: Callable = Callable()) -> Array:
 	for i in N + 1:
 		var run = null
 		for j in N + 1:
-			var a: bool = inside.call(i - 1, j) if j < N else false
-			var b: bool = inside.call(i, j) if j < N else false
+			var a := j < N and i > 0 and grid[j * N + i - 1] == v
+			var b := j < N and i < N and grid[j * N + i] == v
 			var edge := 0 if a == b else (1 if b else -1)
 			if edge != 0 and run and run.inside == edge: run.b = -EXT + j + 1
 			else:

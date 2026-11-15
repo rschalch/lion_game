@@ -39,6 +39,8 @@ var region := PackedByteArray()
 var gen := 0                        # bumped on every build: search views are rebuilt lazily
 
 var _views := {}                    # mode (0 = no regions, 1, 2) -> view Dictionary
+var _changes: Array = []            # [gen, Rect2i of cells] per rebuildAround (a full build clears it)
+var _fullGen := 0                   # gen of the last full build: older views are rebuilt whole
 var _img1 := Color(1.0 / 255.0, 0, 0)  # writes byte 1 into an R8 image
 var _img0 := Color(0, 0, 0)
 
@@ -75,6 +77,60 @@ func build(colliders: Array, extraBlocks: Array, inflate: float, mask_ = null) -
 	for b in extraBlocks: _center(bi, b, 0.3)
 	blocked = bi.get_data(); opaque = oi.get_data(); opaqueLow = li.get_data()
 	gen += 1
+	_changes.clear(); _fullGen = gen
+
+## A collider was switched off (a door broken, the cage door): recompute only the cells it can
+## have affected, and let the search views patch those rows (P6: a full rebuild plus a full view
+## rebuild stalled the frame 50-100 ms on the ground floor right when the lion breaks out).
+## `colliders` is the floor's collider list or ColliderSet (switched-off ones are skipped).
+func rebuildAround(colliders, extraBlocks: Array, inflate: float, c: Dictionary) -> void:
+	var pad := inflate + cell
+	var i0 := clampi(int(floor((c.minX - pad - minX) / cell)), 0, w - 1)
+	var i1 := clampi(int(floor((c.maxX + pad - minX) / cell)), 0, w - 1)
+	var j0 := clampi(int(floor((c.minZ - pad - minZ) / cell)), 0, h - 1)
+	var j1 := clampi(int(floor((c.maxZ + pad - minZ) / cell)), 0, h - 1)
+	var box := Rect2i(i0, j0, i1 - i0 + 1, j1 - j0 + 1)
+	var hasMask := mask != null and not maskArr.is_empty()
+	for j in range(j0, j1 + 1):
+		for i in range(i0, i1 + 1):
+			var k := j * w + i
+			blocked[k] = maskArr[k] if hasMask else 0
+			opaque[k] = 0; opaqueLow[k] = 0
+	# everything that reaches into the box, clipped to it (same rules as build)
+	var bx0 := minX + i0 * cell - pad
+	var bx1 := minX + (i1 + 1) * cell + pad
+	var bz0 := minZ + j0 * cell - pad
+	var bz1 := minZ + (j1 + 1) * cell + pad
+	for q in Phys._near(colliders, bx0, bx1, bz0, bz1):
+		if q.get("off", false): continue
+		if q.maxX < bx0 or q.minX > bx1 or q.maxZ < bz0 or q.minZ > bz1: continue
+		if not (q.top <= Nav.LION_LEAP and not q.get("barrier", false) and not q.get("door", false)) and not q.get("walk", false) and not q.has("bot"):
+			_centerIn(blocked, q, inflate, box)
+		var op = q.get("opaque", false)
+		if typeof(op) == TYPE_BOOL and op: _overlapIn(opaque, q, 0.02, box)
+		if op: _overlapIn(opaqueLow, q, 0.02, box)
+	for b in extraBlocks:
+		if b.maxX < bx0 or b.minX > bx1 or b.maxZ < bz0 or b.minZ > bz1: continue
+		_centerIn(blocked, b, 0.3, box)
+	gen += 1
+	_changes.append([gen, box])
+
+## _center / _overlap, writing straight into a raster but only inside box.
+func _centerIn(arr: PackedByteArray, c: Dictionary, pad: float, box: Rect2i) -> void:
+	var a := maxi(box.position.x, int(ceil((c.minX - pad - minX) / cell - 0.5)))
+	var b := mini(box.end.x - 1, int(floor((c.maxX + pad - minX) / cell - 0.5)))
+	var d := maxi(box.position.y, int(ceil((c.minZ - pad - minZ) / cell - 0.5)))
+	var e := mini(box.end.y - 1, int(floor((c.maxZ + pad - minZ) / cell - 0.5)))
+	for j in range(d, e + 1):
+		for i in range(a, b + 1): arr[j * w + i] = 1
+
+func _overlapIn(arr: PackedByteArray, c: Dictionary, pad: float, box: Rect2i) -> void:
+	var a := maxi(box.position.x, int(floor((c.minX - pad - minX) / cell)))
+	var b := mini(box.end.x - 1, int(floor((c.maxX + pad - minX) / cell)))
+	var d := maxi(box.position.y, int(floor((c.minZ - pad - minZ) / cell)))
+	var e := mini(box.end.y - 1, int(floor((c.maxZ + pad - minZ) / cell)))
+	for j in range(d, e + 1):
+		for i in range(a, b + 1): arr[j * w + i] = 1
 
 func _center(img: Image, c: Dictionary, pad: float) -> void:
 	var cs := cell
@@ -305,6 +361,7 @@ func prepare() -> void:
 func _view(rgn: int) -> Dictionary:
 	var V = _views.get(rgn)
 	if V != null and V.gen == gen: return V
+	if V != null and V.gen >= _fullGen and _patchView(V): return V
 	var solid := blocked
 	if rgn != 0:
 		var img := Image.create_from_data(w, h, false, Image.FORMAT_R8, blocked)
@@ -377,6 +434,127 @@ func _view(rgn: int) -> Dictionary:
 	_views[rgn] = V
 	return V
 
+## Bring a view up to date with the rebuildAround changes since it was made: re-run only the
+## changed rows. Cells only ever become free (doors open), so components only merge; merges go
+## into V.alias. Returns false when a full rebuild is needed instead.
+func _patchView(V: Dictionary) -> bool:
+	var rect := Rect2i()
+	for ch in _changes:
+		if ch[0] > V.gen: rect = ch[1] if rect.size == Vector2i.ZERO else rect.merge(ch[1])
+	if rect.size == Vector2i.ZERO: return false
+	if rect.position.x < V.ox or rect.position.y < V.oy or rect.end.x > V.ox + V.vw or rect.end.y > V.oy + V.vh: return false
+	var rgn: int = V.rgn
+	var other := 3 - rgn
+	var sol: PackedByteArray = (V.solid as PackedByteArray).duplicate()
+	var j0 := rect.position.y
+	var j1 := rect.end.y - 1
+	for j in range(j0, j1 + 1):
+		for i in range(rect.position.x, rect.end.x):
+			var k := j * w + i
+			var v := 1 if (blocked[k] or (rgn != 0 and region[k] == other)) else 0
+			if v and not sol[k]: return false   # something became solid: not a pure opening
+			sol[k] = v
+	# free and solid runs of the changed rows
+	var frow: PackedInt32Array = V.frow
+	var fa0: PackedInt32Array = V.fa0
+	var fa1: PackedInt32Array = V.fa1
+	var lab: PackedInt32Array = V.lab
+	var sa: PackedInt32Array = V.sruns
+	var nf0 := PackedInt32Array()
+	var nf1 := PackedInt32Array()
+	var nrow := PackedInt32Array(); nrow.resize(j1 - j0 + 2)
+	var nsa := PackedInt32Array()
+	for j in range(j0, j1 + 1):
+		var row := sol.slice(j * w, (j + 1) * w)
+		var i := 0
+		while i < w:
+			var f0 := row.find(0, i)
+			if f0 < 0: nsa.append(j); nsa.append(i); nsa.append(w - i); break
+			if f0 > i: nsa.append(j); nsa.append(i); nsa.append(f0 - i)
+			var f1 := row.find(1, f0)
+			if f1 < 0: f1 = w
+			nf0.append(f0); nf1.append(f1 - 1)
+			i = f1
+		nrow[j - j0 + 1] = nf0.size()
+	# fresh labels for the new runs, joined to each other and to the rows above and below
+	var next: int = V.get("nextLabel", lab.size())
+	var nl := PackedInt32Array(); nl.resize(nf0.size())
+	for q in nl.size(): nl[q] = next + q
+	var alias: Dictionary = V.get("alias", {})
+	for j in range(j0, j1 + 1):
+		var c0 := nrow[j - j0]
+		var c1 := nrow[j - j0 + 1]
+		if j > j0:   # the row above is new too
+			for c in range(c0, c1):
+				for p in range(nrow[j - j0 - 1], c0):
+					if nf0[p] <= nf1[c] and nf0[c] <= nf1[p]: _join(alias, nl[c], nl[p])
+		elif j > 0:  # the row above the rect: old runs
+			for c in range(c0, c1):
+				for p in range(frow[j - 1], frow[j]):
+					if fa0[p] <= nf1[c] and nf0[c] <= fa1[p]: _join(alias, nl[c], lab[p])
+	if j1 + 1 < h:   # the row below the rect
+		for c in range(nrow[j1 - j0], nrow[j1 - j0 + 1]):
+			for p in range(frow[j1 + 1], frow[j1 + 2]):
+				if fa0[p] <= nf1[c] and nf0[c] <= fa1[p]: _join(alias, nl[c], lab[p])
+	# splice the new rows in
+	var a := frow[j0]
+	var b := frow[j1 + 1]
+	var delta := nf0.size() - (b - a)
+	var o0 := fa0.slice(0, a); o0.append_array(nf0); o0.append_array(fa0.slice(b))
+	var o1 := fa1.slice(0, a); o1.append_array(nf1); o1.append_array(fa1.slice(b))
+	var ol := lab.slice(0, a); ol.append_array(nl); ol.append_array(lab.slice(b))
+	frow = frow.duplicate()
+	for j in range(j0, j1 + 1): frow[j + 1] = a + nrow[j - j0 + 1]
+	for j in range(j1 + 2, h + 1): frow[j] += delta
+	var s0 := _srunAt(sa, j0)
+	var s1 := _srunAt(sa, j1 + 1)
+	var os := sa.slice(0, s0); os.append_array(nsa); os.append_array(sa.slice(s1))
+	# the A* grid bound to the old view can be patched over the rect instead of refilled
+	var e = V.get("entry")
+	if e != null and e.key == V.key: V.patchFrom = V.key; V.patchRect = rect
+	elif V.has("patchFrom"): V.patchRect = (V.patchRect as Rect2i).merge(rect)
+	V.solid = sol; V.frow = frow; V.fa0 = o0; V.fa1 = o1; V.lab = ol; V.sruns = os
+	V.alias = alias; V.nextLabel = next + nl.size()
+	V.gen = gen; V.key = "%d:%d:%d" % [get_instance_id(), rgn, gen]
+	return true
+
+# Line of sight from a point on floor fa to one on floor fb. Across floors the line has to pass
+# each slab in between through an opening (the atrium and the court wells), with nothing opaque
+# on the two floors between the eye and the slab edge.
+static func sightAcross(navs: Array, a: Vector3, fa: int, b: Vector3, fb: int) -> bool:
+	if fa == fb:
+		var nav: NavGrid = navs[fa]
+		return nav.lineClear(a.x, a.z, b.x, b.z, nav.opaque)
+	var up: bool = fb > fa
+	var from := a
+	for f in range(fa, fb, 1 if up else -1):
+		var slab := float((f + 1 if up else f) * C.H)
+		var k := (slab - a.y) / (b.y - a.y)
+		if k <= 0.0 or k >= 1.0: return false
+		var hit := a.lerp(b, k)
+		var slabF: int = f + 1 if up else f
+		if not C._inRects(C.voidsFor(slabF), hit.x, hit.z): return false
+		var nav: NavGrid = navs[f]
+		if not nav.lineClear(from.x, from.z, hit.x, hit.z, nav.opaque): return false
+		from = hit
+	var navB: NavGrid = navs[fb]
+	return navB.lineClear(from.x, from.z, b.x, b.z, navB.opaque)
+
+static func _join(alias: Dictionary, a: int, b: int) -> void:
+	while alias.has(a): a = alias[a]
+	while alias.has(b): b = alias[b]
+	if a != b: alias[maxi(a, b)] = mini(a, b)
+
+## Index (into the flat j, i0, len triples) of the first solid run in row >= j.
+static func _srunAt(sa: PackedInt32Array, j: int) -> int:
+	var lo := 0
+	var hi := sa.size() / 3
+	while lo < hi:
+		var m := (lo + hi) >> 1
+		if sa[m * 3] < j: lo = m + 1
+		else: hi = m
+	return lo * 3
+
 func _label(V: Dictionary, k: int) -> int:
 	var i := k % w
 	var j := k / w
@@ -389,7 +567,12 @@ func _label(V: Dictionary, k: int) -> int:
 		var m := (lo + hi) >> 1
 		if fa1[m] < i: lo = m + 1
 		elif fa0[m] > i: hi = m - 1
-		else: return V.lab[m]
+		else:
+			var l: int = V.lab[m]
+			var alias = V.get("alias")
+			if alias:
+				while alias.has(l): l = alias[l]
+			return l
 	return -1
 
 # ------------------------------------------------------------------------------------ AStarGrid2D pool
@@ -429,8 +612,23 @@ func _bind(V: Dictionary) -> AStarGrid2D:
 			# the big outdoor (city) view keeps its own grid; mall-sized views share one
 			e = _acquire(V.vw, V.vh, "%d:%d" % [get_instance_id(), V.rgn] if V.vw * V.vh > 1500000 else "")
 			V.entry = e
-		if e.key != V.key: _fill(e, V)
+		if e.key != V.key:
+			if V.has("patchFrom") and e.key == V.patchFrom: _patchFill(e, V)
+			else: _fill(e, V)
 	return e.a
+
+## Only the cells a door opening changed (see _patchView).
+func _patchFill(e: Dictionary, V: Dictionary) -> void:
+	var a: AStarGrid2D = e.a
+	var r: Rect2i = V.patchRect
+	var sol: PackedByteArray = V.solid
+	var ox: int = V.ox
+	var oy: int = V.oy
+	for j in range(r.position.y, r.end.y):
+		for i in range(r.position.x, r.end.x):
+			a.set_point_solid(Vector2i(i - ox, j - oy), sol[j * w + i] != 0)
+	e.key = V.key
+	V.erase("patchFrom")
 
 func _fill(e: Dictionary, V: Dictionary) -> void:
 	var a: AStarGrid2D = e.a
@@ -451,3 +649,4 @@ func _fill(e: Dictionary, V: Dictionary) -> void:
 		var i1 := mini(sa[q + 1] + sa[q + 2] - ox, vw)
 		if i1 > i0: a.fill_solid_region(Rect2i(i0, j, i1 - i0, 1), true)
 	e.key = V.key
+	V.erase("patchFrom")

@@ -29,6 +29,16 @@ func run(root: Node, _args: Array):
 	audio.lionOccl = 0.3
 	audio.roar(near, 1.0, true); audio.roar(far, 1.0, true); audio.roar(near, 1.5, false)
 	audio.snarl(near, 0.8); audio.growl(near, 0.6, 1.8); audio.growl(far, 0.5, 3.0); audio.huff(near, 0.85)
+	for m in 3: audio.roar(near, 1.0, false, m); audio.snarl(near, 0.8, m); audio.growl(near, 0.6, 3.0, m)
+	# the moods must sound different: a calm lion and a furious one never share a growl or a snarl
+	for k in ["growl", "growlLong", "snarl", "roar"]:
+		var calm: Array = AudioEngine.LION[k][0]
+		var rage: Array = AudioEngine.LION[k][2]
+		var shared := calm.filter(func(n): return rage.has(n))
+		if shared.size(): print("FAIL %s: calm and rage share %s" % [k, shared]); fails += 1
+		for m in 3:
+			for n in AudioEngine.LION[k][m]:
+				if not audio.samples.has(n): print("FAIL %s mood %d: clip %s not loaded" % [k, m, n]); fails += 1
 	audio.sniff(near, 0.5); audio.chain(near, 0.3); audio.pant(near, 0.4); audio.thump(near, 0.4)
 	audio.scratch(near, 0.5); audio.crash(near, 0.5); audio.clank(near, 0.4); audio.canThrow(far)
 	audio.thud(near, 0.5); audio.meatLand(near); audio.feeding(near, 1.0); audio.glassBreak(near)

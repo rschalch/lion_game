@@ -129,7 +129,9 @@ func mesh() -> ArrayMesh:
 static func mesh_node(g: Geo, mat: Material) -> MeshInstance3D:
 	var m := MeshInstance3D.new()
 	m.rotation_order = EULER_ORDER_XYZ
-	m.mesh = g.mesh()
+	# the GPU mesh is made when the node enters the tree: most of these are merged into the floor
+	# batches by FloorBuilder.add() and freed first (P7: ~1,500 meshes built for nothing)
+	m.tree_entered.connect(func(): if m.mesh == null: m.mesh = g.mesh(), CONNECT_ONE_SHOT)
 	m.material_override = mat
 	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	m.set_meta("geo", g)

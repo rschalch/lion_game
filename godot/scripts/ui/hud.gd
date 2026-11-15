@@ -34,13 +34,15 @@ var el := {} # id -> Control (hud, objective, prompt, ..., intro, pause, end, co
 var subQueue: Array = []
 var subT := 0.0
 var floorMaps: Array = [] # ImageTexture per floor (JS: canvases)
-var floorImages: Array = []
 var showMap := true
 var mapMode := "mini"
 var gf := 0
 var consoleActions: Callable
 var consoleOpen: bool:
 	get: return el.has("console") and el.console.visible
+var puzzle: PuzzlePanel          # the escape puzzles' panel (scripts/ui/puzzle_panel.gd)
+var puzzleOpen: bool:
+	get: return puzzle != null and puzzle.visible
 
 var _obj = null
 var _prompt = null
@@ -242,6 +244,7 @@ func _build() -> void:
 	add_child(hud); el.hud = hud
 	_buildHud(hud)
 	_buildConsole()
+	puzzle = PuzzlePanel.new(self); add_child(puzzle)
 	_buildScreens()
 
 func _buildHud(hud: Control) -> void:
@@ -576,7 +579,7 @@ func _fillSettings() -> void:
 	for c in grid.get_children(): grid.remove_child(c); c.queue_free()
 	for r in [["Display", "display", settings.displayChoices()], ["Resolution", "resolution", settings.resolutionChoices()],
 			["Graphics", "graphics", settings.graphicsChoices()], ["V-Sync", "vsync", settings.vsyncChoices()],
-			["Film grain", "grain", settings.grainChoices()]]:
+			["Film grain", "grain", settings.grainChoices()], ["Surface relief", "relief", settings.reliefChoices()]]:
 		var l := _label(grid, r[0], _font("oswald", 600, 2.1), 15, DIM, true)
 		l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		var ob := OptionButton.new(); ob.focus_mode = Control.FOCUS_NONE
@@ -636,8 +639,8 @@ func bars(stamina: float, battery: float) -> void:
 		_battLow = low
 		(el.battery as Panel).add_theme_stylebox_override("panel", _sb(DANGER if low else Color("#dfe6f2"), 3))
 
-func inventory(p, inserted) -> void:
-	var html := "<b>Fuses</b> %d%s &nbsp; <b>Cans</b> %d%s" % [p.fuses, (" <small>(%d/3 installed)</small>" % inserted) if inserted else "", p.cans, (" &nbsp; <b>Meat</b> %d" % p.meat) if p.meat else ""]
+func inventory(p, inserted, solved := 0) -> void:
+	var html := "<b>Fuses</b> %d%s &nbsp; <b>Cans</b> %d%s &nbsp; <b>Puzzles</b> %d/10" % [p.fuses, (" <small>(%d/3 installed)</small>" % inserted) if inserted else "", p.cans, (" &nbsp; <b>Meat</b> %d" % p.meat) if p.meat else "", solved]
 	if html != _inv:
 		_inv = html; _html(el.invText, html)
 
@@ -758,7 +761,7 @@ static func _cssColor(s: String) -> Color:
 
 # ---------------------------------------------------------------- minimap
 func buildMaps(world) -> void:
-	floorMaps = []; floorImages = []
+	floorMaps = []
 	var city = world.get("city") if world is Dictionary else world.city
 	for f in C.ROOF + 1:
 		_f = f
@@ -787,7 +790,6 @@ func buildMaps(world) -> void:
 			if f == C.GROUND and (col.get("top", 0.0) > 100 or col.get("tree", false)): continue
 			if col.get("door", false) or col.has("bot"): continue
 			rect.call(col, Color(170 / 255.0, 185 / 255.0, 210 / 255.0, 0.75) if col.get("top", 3.0) > 2.5 and not col.get("walk", false) else Color(120 / 255.0, 135 / 255.0, 160 / 255.0, 0.45))
-		floorImages.append(img)
 		floorMaps.append(ImageTexture.create_from_image(img))
 
 ## the pre-rendered plan of floor f (main.js used hud.floorMaps[0] as a canvas texture)
@@ -901,9 +903,9 @@ func renderConsole(s: Dictionary) -> void:
 	_html(_cons.p_elev, ("Running. Cars ding on arrival." if s.elevator else "Offline.") if pw else "Requires main power.")
 	_cons.elev.text = "SHUT DOWN" if s.elevator else "POWER UP"
 	_conState(_cons.elev, pw, s.elevator)
-	_html(_cons.p_hatch, ("Unlocked. Service ladder, %s, east wing." % C.FLOOR_NAME[C.TOP] if s.hatch else "Electronic lock engaged.") if pw else "Requires main power.")
-	_cons.hatch.text = "UNLOCKED" if s.hatch else "RELEASE LOCK"
-	_conState(_cons.hatch, pw and not s.hatch, s.hatch)
-	_html(_cons.p_radio, ("Rescue en route. Signal from the roof." if s.radioDone else "Channel 16 — emergency services.") if pw else "Requires main power.")
+	_html(_cons.p_hatch, ("Unlocked. Service ladder, %s, east wing." % C.FLOOR_NAME[C.TOP] if s.hatch else "HYDRAULIC FAULT. Local control only: the panel by the service ladder, %s, east wing." % C.FLOOR_NAME[C.TOP]) if pw else "Requires main power.")
+	_cons.hatch.text = "UNLOCKED" if s.hatch else "LOCAL ONLY"
+	_conState(_cons.hatch, false, s.hatch)
+	_html(_cons.p_radio, ("Rescue en route. Signal from the roof." if s.radioDone else "Presets wiped. Tune to emergency services by ear.") if pw else "Requires main power.")
 	_cons.radio.text = "CALL FOR HELP"
 	_conState(_cons.radio, pw and not s.radioDone)

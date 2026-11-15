@@ -12,6 +12,11 @@ var shake := 0.0
 var snap := true
 var topPos := Vector3()
 var thirdDist := 3.0
+## Per-floor ColliderSet (main.floorColliders): the third-person wall check probes up to 28 points
+## a frame, and a raw collider array would be scanned in full for each one.
+var colliderSets: Array = []
+## Set by main each frame: whether the car park (B1, 3 M triangles of cars) can be seen at all.
+var b1Shown := true
 
 func _init(camera_: Camera3D, world_) -> void:
 	camera = camera_; world = world_
@@ -32,8 +37,8 @@ func updateVisibility(playerFloor: int) -> void:
 	for f in floors.size():
 		var B = floors[f]
 		if mode == "top":
-			B.group.visible = f <= playerFloor
-			B.ceilGroup.visible = f < playerFloor
+			B.group.visible = f <= playerFloor and (f != 0 or b1Shown)
+			B.ceilGroup.visible = f < playerFloor and (f != 0 or b1Shown)
 		else:
 			B.group.visible = true; B.ceilGroup.visible = true
 
@@ -43,7 +48,9 @@ func update(player: Player, dt: float) -> void:
 	var dir := player.lookDir()
 	player.body.visible = mode != "first"
 	player.syncBody()
-	updateVisibility(player.floor)
+	# the top-down view hides the floors above you; first/third person leave far floors to main's
+	# updateDecor (setting them all visible here every frame only to be hidden again cost ~1 ms)
+	if mode == "top" or snap: updateVisibility(player.floor)
 	var sh := shake
 	shake = maxf(0.0, shake - dt * 1.6)
 	var jx := (randf() - 0.5) * sh * 0.06
@@ -58,7 +65,7 @@ func update(player: Player, dt: float) -> void:
 		var px := eye.x + rx * 0.45
 		var py := eye.y + 0.25
 		var pz := eye.z + rz * 0.45
-		var cols = world.floors[player.floor].colliders
+		var cols = colliderSets[player.floor] if player.floor < colliderSets.size() else world.floors[player.floor].colliders
 		var floorY := player.floor * C.H   # JS has `player.floor * 6` (stale floor height); H is 7
 		var d := thirdDist
 		var s := 0.3

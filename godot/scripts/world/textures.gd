@@ -464,7 +464,9 @@ class Runner:
 					img.generate_mipmaps()   # resize via the mip chain = a proper box filter
 					img.resize(img.get_width() / cv.shrink, img.get_height() / cv.shrink, Image.INTERPOLATE_TRILINEAR)
 				img.generate_mipmaps()
-				cv.tex.set_image(img)
+				# a texture that is about to be compressed keeps its 4 x 4 placeholder until then:
+				# uploading it uncompressed first doubled the VRAM peak while the signs load (P8)
+				if not comp: cv.tex.set_image(img)
 				if comp:
 					var job := {"img": img, "tex": cv.tex}
 					job.id = WorkerThreadPool.add_task(func(): img.compress(cmode, Image.COMPRESS_SOURCE_SRGB))
@@ -490,7 +492,7 @@ class Runner:
 			WorkerThreadPool.wait_for_task_completion(job.id)
 			_tasks.erase(job)
 			var img: Image = job.img
-			if img.is_compressed(): job.tex.set_image(img)
+			job.tex.set_image(img)   # compressed, or as it was if the compressor gave up
 			Tex.stats.bytes += img.get_data_size()
 
 # ------------------------------------------------------------------------------- textures
@@ -512,6 +514,7 @@ static func floorTexture(tint: Array = [150, 146, 140]) -> Texture2D:
 	for k in 3:
 		g.rect(k * 256 - 2, 0, 4, 512, "#4a4741"); g.rect(0, k * 256 - 2, 512, 4, "#4a4741")
 	_t1(t)
+	g.tex.set_meta("repeat", true)   # tiles across the surface: Gfx.enhanceMaterials bakes relief for it
 	return g.tex
 
 static func plainNoiseTexture(base: String, spread: float = 20, dots: int = 3000) -> Texture2D:
@@ -683,6 +686,7 @@ static func marbleTexture(tint: Array = [210, 204, 194]) -> Texture2D:
 	for k in 3:   # brass inlay
 		g.rect(k * 512 - 1, 0, 2, 1024, rgba(120, 90, 60, 0.6)); g.rect(0, k * 512 - 1, 1024, 2, rgba(120, 90, 60, 0.6))
 	_t1(t)
+	g.tex.set_meta("repeat", true)   # tiles across the surface: Gfx.enhanceMaterials bakes relief for it
 	return g.tex
 
 ## Rippled water texture (used as a colour + roughness pattern; offset is animated).
@@ -736,12 +740,14 @@ static func _icon(p: Path, icon: String, s: float) -> bool:
 
 ## Neon sign: glowing tube lettering on a dark backing, with an optional icon. Drawn as bright
 ## cores with coloured halos, so with bloom it reads as real neon.
-## opts: font (NEON_FONTS[0]), icon (null or a name), w (1024), h (256), frame (true).
+## opts: font (NEON_FONTS[0]), icon (null or a name), w (768), h (192), frame (true).
+## (768 x 192 is plenty for a sign 6 m wide seen from the corridor; 1024 x 256 cost ~45 MB more
+## over the ~570 signs, P8. Every size in the drawing scales with h.)
 static func neonSignTexture(text: String, color: String, opts: Dictionary = {}) -> Texture2D:
 	var t := _t0()
 	var fam: String = opts.get("font", NEON_FONTS[0])
 	var icon = opts.get("icon", null)
-	var w: int = opts.get("w", 1024); var h: int = opts.get("h", 256)
+	var w: int = opts.get("w", 768); var h: int = opts.get("h", 192)
 	var frame: bool = opts.get("frame", true)
 	var key := "neon|%s|%s|%s|%s|%d|%d|%s" % [text, color, fam, icon, w, h, frame]
 	if _cache.has(key): return _cache[key]
@@ -750,8 +756,16 @@ static func neonSignTexture(text: String, color: String, opts: Dictionary = {}) 
 	_cache[key] = g.tex
 	g.rect(0, 0, w, h, rgba(6, 6, 10))
 	var halo := g.new_layer(); var core := g.new_layer()
+	_neonDraw(halo, core, text, color, fam, icon, w, h, frame, 0.0, 0.0)
+	_neonComposite(g, h)
+	_t1(t)
+	return g.tex
+
+## The halo and core strokes of one sign, its top-left corner at (ox, oy).
+static func _neonDraw(halo: Canvas, core: Canvas, text: String, color: String, fam: String, icon, w: int, h: int, frame: bool, ox: float, oy: float) -> void:
 	var white := "#fff8f0"
 	var f := font(fam)
+	core.alpha = 1.0
 	var iconW := h * 0.75 if icon != null else 0.0
 	var size := roundi(h * (0.42 if fam.contains("Monoton") else 0.56))
 	var mf := mfont(f)
@@ -760,24 +774,76 @@ static func neonSignTexture(text: String, color: String, opts: Dictionary = {}) 
 	var x0 := (w - (tw + iconW)) / 2.0
 	if frame:
 		var pf := Path.new(); var p := h * 0.08
-		pf.round_rect(p, p, w - 2 * p, h - 2 * p, h * 0.12)
+		pf.round_rect(ox + p, oy + p, w - 2 * p, h - 2 * p, h * 0.12)
 		pf.done()
 		halo.stroke_path(pf, color, h * 0.03); core.stroke_path(pf, white, h * 0.012)
 	if icon != null:
 		var pi := Path.new()
-		pi.xf = Transform2D(0.0, Vector2(x0 + iconW * 0.45, h / 2.0))
+		pi.xf = Transform2D(0.0, Vector2(ox + x0 + iconW * 0.45, oy + h / 2.0))
 		if _icon(pi, icon, h * 0.28):
 			pi.done()
 			halo.stroke_path(pi, color, h * 0.045); core.stroke_path(pi, white, h * 0.018)
-	halo.text(text, f, size, x0 + iconW, h * 0.54, color, "left", "middle", -1, maxf(3, size * 0.09))
-	core.text(text, f, size, x0 + iconW, h * 0.54, white, "left", "middle", -1, maxf(1.5, size * 0.035))
+	halo.text(text, f, size, ox + x0 + iconW, oy + h * 0.54, color, "left", "middle", -1, maxf(3, size * 0.09))
+	core.text(text, f, size, ox + x0 + iconW, oy + h * 0.54, white, "left", "middle", -1, maxf(1.5, size * 0.035))
 	core.alpha = 0.85
-	core.text(text, f, size, x0 + iconW, h * 0.54, white, "left", "middle")
-	# composite: the halo's two blurred shadows and itself (drawn twice at 0.9), then the core's glow and itself
+	core.text(text, f, size, ox + x0 + iconW, oy + h * 0.54, white, "left", "middle")
+	core.alpha = 1.0
+
+## composite: the halo's two blurred shadows and itself (drawn twice at 0.9), then the core's glow and itself
+static func _neonComposite(g: Canvas, h: int) -> void:
 	g.layer(0, h * 0.09, 0.9); g.layer(0, h * 0.035, 0.9); g.layer(0, 0.0, 0.99)
 	g.layer(1, h * 0.01, 1.0); g.layer(1, 0.0, 1.0)
-	_t1(t)
-	return g.tex
+
+## Neon signs that never flicker share atlas pages (P3: each sign used to be a texture, a
+## material and a draw call of its own). Each sign gets a 768 x 192 cell with a margin all round,
+## so the blurred glow of one doesn't reach into its neighbours. Pages live for the session, like
+## the other caches: a restart finds its signs already drawn.
+class NeonAtlas:
+	const CW := 768
+	const CH := 192
+	const PAD := 48
+	const COLS := 4
+	const ROWS := 12
+	var g: Canvas
+	var halo: Canvas
+	var core: Canvas
+	var n := 0
+	var mat: StandardMaterial3D
+
+	func _init() -> void:
+		var W := COLS * (CW + 2 * PAD)
+		var H := ROWS * (CH + 2 * PAD)
+		g = Canvas.new(W, H, Tex.rgba(6, 6, 10))
+		g.keep = true
+		g.compress = true; g.shrink = 2
+		g.rect(0, 0, W, H, Tex.rgba(6, 6, 10))
+		halo = g.new_layer(); core = g.new_layer()
+		Tex._neonComposite(g, CH)
+		mat = Mat.basic({"map": g.tex, "toneMapped": false, "color": Color(1.35, 1.35, 1.35)})
+
+	func full() -> bool: return n >= COLS * ROWS
+
+	## Draws the sign into the next cell; returns its uv rect {u0, u1, v0, v1} (v up, like SignAtlas).
+	func add(text: String, color: String, fam: String, icon, frame: bool) -> Dictionary:
+		var i := n; n += 1
+		var ox := float((i % COLS) * (CW + 2 * PAD) + PAD)
+		var oy := float((i / COLS) * (CH + 2 * PAD) + PAD)
+		Tex._neonDraw(halo, core, text, color, fam, icon, CW, CH, frame, ox, oy)
+		Tex._enqueue(g)
+		var W := float(g.w); var H := float(g.h)
+		return {"u0": ox / W, "u1": (ox + CW) / W, "v0": 1.0 - (oy + CH) / H, "v1": 1.0 - oy / H}
+
+static var _neonPages: Array = []
+static var _neonCells := {}   # sign key -> {mat, uv}
+## The atlas cell (and the page's material) for a sign: drawn on first use.
+static func neonCell(text: String, color: String, fam: String, icon, frame := true) -> Dictionary:
+	var key := "%s|%s|%s|%s|%s" % [text, color, fam, icon, frame]
+	if _neonCells.has(key): return _neonCells[key]
+	if _neonPages.is_empty() or _neonPages[-1].full(): _neonPages.append(NeonAtlas.new())
+	var pg: NeonAtlas = _neonPages[-1]
+	var c := {"mat": pg.mat, "uv": pg.add(text, color, fam, icon, frame)}
+	_neonCells[key] = c
+	return c
 
 ## Plain (unlit) store names share one atlas canvas per floor to keep textures and draw calls down.
 class SignAtlas:
@@ -798,7 +864,13 @@ class SignAtlas:
 		tex = g.tex
 
 	## Returns {u0, u1, v0, v1} (Three's UV convention, v up).
+	var _byText := {}   # text -> uv rect: names repeat across floors, so one cell per name
+
 	func add(text: String) -> Dictionary:
+		# a floor asks for 154-176 signs; drawing each in its own cell overran the 128 cells and
+		# the wrap redrew early cells, so signs showed another shop's name
+		if _byText.has(text): return _byText[text]
+		if n >= cols * rows: push_warning("SignAtlas full: \"%s\" reuses cell 0" % text)
 		var i := n % (cols * rows); n += 1
 		Tex.stats.atlasMax = maxi(Tex.stats.get("atlasMax", 0), n)
 		var cx := (i % cols) * cw; var cy := (i / cols) * ch
@@ -806,7 +878,9 @@ class SignAtlas:
 		g.text(text, Tex.font("Oswald", 600), roundi(ch * 0.62), cx + cw / 2.0, cy + ch * 0.54, "#cfc6b4", "center", "middle", cw - 24)
 		Tex._enqueue(g)
 		var W := float(cols * cw); var Hh := float(rows * ch)
-		return {"u0": cx / W, "u1": (cx + cw) / W, "v0": 1.0 - (cy + ch) / Hh, "v1": 1.0 - cy / Hh}
+		var uv := {"u0": cx / W, "u1": (cx + cw) / W, "v0": 1.0 - (cy + ch) / Hh, "v1": 1.0 - cy / Hh}
+		_byText[text] = uv
+		return uv
 
 # ---- the city ----------------------------------------------------------------------------------
 ## Building facade: one tile = 8 x 8 window bays (each 3 m wide, 3.5 m tall). Returns a colour map
@@ -929,6 +1003,7 @@ static func asphaltTexture() -> Texture2D:
 		g.stroke(pts, Color(0, 0, 0, 0.35), 1)
 		g.rect(randf() * 450, randf() * 450, 30 + randf() * 60, 20 + randf() * 40, Color(0, 0, 0, 0.12))
 	_t1(t)
+	g.tex.set_meta("repeat", true)   # tiles across the surface: Gfx.enhanceMaterials bakes relief for it
 	return g.tex
 
 ## sidewalk: 1.5 m concrete flags (tile = 6 m)
@@ -940,6 +1015,7 @@ static func pavingTexture() -> Texture2D:
 			var v := floorf(randf() * 14 - 7)
 			g.rect(tx * 64 + 1, ty * 64 + 1, 62, 62, rgba(110 + v, 108 + v, 104 + v))
 			for i in 60: g.rect(tx * 64 + randf() * 62, ty * 64 + randf() * 62, 2, 2, Color(0, 0, 0, randf() * 0.12))
+	g.tex.set_meta("repeat", true)   # tiles across the surface: Gfx.enhanceMaterials bakes relief for it
 	return g.tex
 
 static func grassTexture() -> Texture2D:
@@ -947,4 +1023,5 @@ static func grassTexture() -> Texture2D:
 	g.rect(0, 0, 256, 256, "#2f4626")
 	for i in 6000:
 		g.rect(randf() * 256, randf() * 256, 1, 2 + randf() * 3, rgba(80, 115, 55, 0.5) if randf() < 0.5 else rgba(18, 32, 14, 0.5))
+	g.tex.set_meta("repeat", true)   # tiles across the surface: Gfx.enhanceMaterials bakes relief for it
 	return g.tex

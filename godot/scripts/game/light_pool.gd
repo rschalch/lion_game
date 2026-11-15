@@ -19,7 +19,7 @@ var fade := PackedFloat32Array()
 var intensity := PackedFloat32Array() # current intensity per light, Three units (JS l.intensity)
 var timer := 0.0
 var limit := 0                        # how many pool lights may be used (Quality can lower it)
-var _flickering: Array = []           # the sources that flicker (the JS loops over all and skips)
+var _flickering := {}                 # f -> the sources on that floor that flicker
 var _byFloor := {}                    # f -> PackedInt32Array of source indices
 
 func _init(parent: Node, sources_: Array, n: int = 32) -> void:
@@ -37,7 +37,9 @@ func _init(parent: Node, sources_: Array, n: int = 32) -> void:
 	for i in sources.size():
 		var s: Dictionary = sources[i]
 		s.flick = 1.0; s.flickT = randf() * 5
-		if _truthy(s.get("flicker", false)): _flickering.append(s)
+		if _truthy(s.get("flicker", false)):
+			if not _flickering.has(s.f): _flickering[s.f] = []
+			_flickering[s.f].append(s)
 		var f: int = s.f
 		if not _byFloor.has(f): _byFloor[f] = PackedInt32Array()
 		_byFloor[f].append(i)
@@ -52,32 +54,38 @@ static func _isOn(s: Dictionary, powerFloors: Array) -> bool:
 	return bool(powerFloors[s.f]) if s.get("power", false) else bool(s.on)
 
 func update(dt: float, px: float, py: float, pz: float, floor_: int, powerFloors: Array) -> void:
-	# flicker state for every source (cheap)
-	for s in _flickering:
-		s.flickT -= dt
-		if s.flickT <= 0:
-			var fl = s.flicker
-			if fl is String and fl == "dying": # mostly dark; a stutter of flashes now and then, like a dying tube
-				if s.flick > 0.5 or randf() < 0.55:
-					s.flick = 0.05 if randf() < 0.2 else 0.0
-					s.flickT = 0.05 + randf() * 0.1 if randf() < 0.3 else 1 + randf() * 5
-				else:
-					s.flick = 0.6 + randf() * 0.4; s.flickT = 0.03 + randf() * 0.12
-			elif fl is String and fl == "strobe": # bursts of rapid blinking, then steady for a while
-				var bn: int = s.get("burstN", 0)
-				s.burstN = bn - 1 if bn > 0 else (4 + int(randf() * 10) if randf() < 0.35 else 0)
-				if s.burstN > 0:
-					s.flick = 0.0 if s.flick > 0.5 else 1.0; s.flickT = 0.04 + randf() * 0.07
-				else:
-					s.flick = 0.0 if randf() < 0.3 else 1.0; s.flickT = 0.5 + randf() * 3
+	# flicker state for the sources on the floors that are drawn (two either side of yours)
+	for ff in range(floor_ - 2, floor_ + 3):
+		for s in _flickering.get(ff, []): _flick(s, dt)
+	_assign(dt, px, py, pz, floor_, powerFloors)
+
+func _flick(s: Dictionary, dt: float) -> void:
+	s.flickT -= dt
+	if s.flickT <= 0:
+		var fl = s.flicker
+		if fl is String and fl == "dying": # mostly dark; a stutter of flashes now and then, like a dying tube
+			if s.flick > 0.5 or randf() < 0.55:
+				s.flick = 0.05 if randf() < 0.2 else 0.0
+				s.flickT = 0.05 + randf() * 0.1 if randf() < 0.3 else 1 + randf() * 5
 			else:
-				var burst := randf() < 0.25
-				s.flick = randf() * 0.3 if burst else 0.8 + randf() * 0.2
-				s.flickT = 0.04 + randf() * 0.12 if burst else 0.3 + randf() * 4
-			var sm = s.get("signMat")
-			if sm:
-				if not s.has("signBase"): s.signBase = Mat.get_color(sm)
-				Mat.set_brightness(sm, s.signBase, 0.12 + s.flick * 0.88)
+				s.flick = 0.6 + randf() * 0.4; s.flickT = 0.03 + randf() * 0.12
+		elif fl is String and fl == "strobe": # bursts of rapid blinking, then steady for a while
+			var bn: int = s.get("burstN", 0)
+			s.burstN = bn - 1 if bn > 0 else (4 + int(randf() * 10) if randf() < 0.35 else 0)
+			if s.burstN > 0:
+				s.flick = 0.0 if s.flick > 0.5 else 1.0; s.flickT = 0.04 + randf() * 0.07
+			else:
+				s.flick = 0.0 if randf() < 0.3 else 1.0; s.flickT = 0.5 + randf() * 3
+		else:
+			var burst := randf() < 0.25
+			s.flick = randf() * 0.3 if burst else 0.8 + randf() * 0.2
+			s.flickT = 0.04 + randf() * 0.12 if burst else 0.3 + randf() * 4
+		var sm = s.get("signMat")
+		if sm:
+			if not s.has("signBase"): s.signBase = Mat.get_color(sm)
+			Mat.set_brightness(sm, s.signBase, 0.12 + s.flick * 0.88)
+
+func _assign(dt: float, px: float, py: float, pz: float, floor_: int, powerFloors: Array) -> void:
 	timer -= dt
 	var n := lights.size()
 	if timer <= 0:

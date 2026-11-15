@@ -15,7 +15,7 @@ func run(root: Node, args: Array):
 	main.quality.auto = false
 	
 	if args.size() > 1 and args[1] == "lit":
-		main.setStep(2); main.player.fuses = 3; main.installFuses()
+		main.setStep(2); main.player.fuses = 3; main.installFuses(); main.puzzleSolved("breaker")
 		for f in range(0, 8): main.consoleAction("light%d" % f)
 	# free camera: [name, floor, eye x, eye y (above the floor), eye z, look-at x, y, z]
 	var shots := [
