@@ -171,7 +171,7 @@ func run(root: Node, _args: Array):
 		for q in probes: got.append(pn.findPath(q[0], q[1], q[2], q[3]) != null)
 		var outdoor = pn.findPath(0, 300, 200, 300) if pf == C.GROUND else null
 		var pb := pn.blocked.duplicate(); var po := pn.opaque.duplicate(); var pl := pn.opaqueLow.duplicate()
-		main.navs[pf].rebuild(main.world.floors[pf].colliders, main.world.floors[pf].navBlocks, 0.5)
+		main.navs[pf].rebuild(main.world.floors[pf].colliders, main.world.floors[pf].navBlocks, Nav.LION_R)
 		check(pb == pn.blocked and po == pn.opaque and pl == pn.opaqueLow, "P6 f%d: patched rasters equal a full rebuild" % pf)
 		var want: Array = []
 		for q in probes: want.append(pn.findPath(q[0], q[1], q[2], q[3]) != null)
@@ -212,7 +212,7 @@ func run(root: Node, _args: Array):
 	for fi in main.navs.size():
 		var n: NavGrid = main.navs[fi]
 		var b0 := n.blocked.duplicate()
-		n.rebuild(main.world.floors[fi].colliders, main.world.floors[fi].navBlocks, 0.5)
+		n.rebuild(main.world.floors[fi].colliders, main.world.floors[fi].navBlocks, Nav.LION_R)
 		if b0 != n.blocked: navSame = false
 	check(navSame, "P7 restart: navigation matches a clean build")
 	check(tr < 500, "P7 restart takes %.0f ms" % tr)

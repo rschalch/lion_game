@@ -97,7 +97,7 @@ func _ready() -> void:
 		var n: NavGrid
 		if f == C.GROUND: n = NavGrid.new(-C.CITY_EXT - 1, -C.CITY_EXT - 1, C.CITY_EXT + 1, C.CITY_EXT + 1, 0.5)
 		else: n = NavGrid.new(C.XMIN - 1, C.ZMIN - 1, C.XMAX + 1, C.ZMAX + 1, 0.5)
-		n.build(B.colliders, B.navBlocks, 0.5, C.walkGround if f == C.GROUND else C.inFootprint)
+		n.build(B.colliders, B.navBlocks, Nav.LION_R, C.walkGround if f == C.GROUND else C.inFootprint)
 		navs.append(n)
 	for B in world.floors: floorColliders.append(ColliderSet.new(B.colliders))
 	var exits: Array = []
@@ -605,8 +605,8 @@ func tryExitGlass(d: Dictionary) -> void:
 
 ## A collider on floor f was switched off: redo the nav cells around it (or the whole floor).
 func rebuildNav(f: int, c: Dictionary = {}) -> void:
-	if c.is_empty(): navs[f].rebuild(world.floors[f].colliders, world.floors[f].navBlocks, 0.5)
-	else: navs[f].rebuildAround(floorColliders[f], world.floors[f].navBlocks, 0.5, c)
+	if c.is_empty(): navs[f].rebuild(world.floors[f].colliders, world.floors[f].navBlocks, Nav.LION_R)
+	else: navs[f].rebuildAround(floorColliders[f], world.floors[f].navBlocks, Nav.LION_R, c)
 
 func breakDoor(d: Dictionary) -> void:
 	if d.broken: return

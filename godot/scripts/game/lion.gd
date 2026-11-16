@@ -24,7 +24,7 @@ var gltf = null # {model, wrap, ap, skel, joints, ...} once the GLB is in
 var sheenMats: Array = []
 var gltfFlip := false
 var eyeOffset = null
-var headReach := 0.0 # 0 = unknown (JS undefined): falls back to 1.3
+var headReach := 0.0 # 0 = unknown (JS undefined): falls back to 1.56
 
 var pos := Vector3()
 var t := 0.0
@@ -121,10 +121,22 @@ var leapH := 0.4
 var leapY := 0.0            # height of the arc right now (added to the model, not to pos)
 const LEAP_GATHER := 0.12   # the crouch before it springs from a standstill
 var leapGather := LEAP_GATHER # 0 when it springs straight out of a run
-const LEAP_RANGE := 4.5     # how far out a charging lion springs from (metres)
+const LEAP_RANGE := 5.4     # how far out a charging lion springs from (metres)
 var cageRoarT := 2.0        # caged, with you right there: time to its next roar at you
 var flashT := 0.0           # caged: seconds left of 'that light is on me' (from any floor)
 var fleeMax := 0.0         # > 0: a flee that gives up after this many seconds and goes back on the prowl
+# Going to see what something is, it walks; the more curious it is, the quicker the pace, up to a
+# brisk trot. It never runs for curiosity: it only runs to attack (charge, lunge, ladder dash).
+const WALK_SPEED := 1.9
+const TROT_SPEED := 3.4
+var curiosity := 0.0        # 0 = a faint cue, worth a walk over; 1 = it must know what that was: trots
+# Its nose is its best sense: past the ~10 m where it can place you (_scent) it still catches your
+# scent from far off, and comes over to find the source (_farScent)
+var farT := 1.0             # next sniff of the air
+var farCool := 15.0         # after following a far scent: a while before the next one turns it
+var airSniffT := 0.0        # > 0: stopped, nose up into the air, turning toward the scent
+var airDir := 0.0
+var farGoal = null          # where it'll go once it has its bearing
 # lion_v2 only: the clip blender and the state of the layers the AI adds on top
 var rig: LionRig = null
 var eyeMats: Array = []
@@ -172,6 +184,7 @@ func reset(spawn: Dictionary) -> void:
 	pauseT = 3; roarT = 9; ambT = 6; breathT = 2; growlT = 3; stepAcc = 0
 	huntT = 45; repathT = 0; searchLeft = 0
 	_stuckT = 0.0; _stuckRef = pos; _stalkFails = 0; _noRouteT = 0.0
+	curiosity = 0.0; farT = 1.0; farCool = 15.0; airSniffT = 0.0; farGoal = null
 	state = ST.WANDER; stateTime = 0; feed = null; cage = null
 
 # ------------------------------------------------------------------------------------ helpers
@@ -245,6 +258,8 @@ func setState(s: String) -> void:
 	state = s; stateTime = 0; looking = 0; headDown = 0
 	path = null; route = []; goal = null
 	if s != ST.FORAGE and s != ST.FEED: feed = null
+	if s == ST.WANDER: curiosity = 0.0
+	airSniffT = 0.0; farGoal = null
 	match s:
 		ST.CHARGE:
 			burst = 4.5 + 2.5 * hunger + 2 * aggression
@@ -278,7 +293,11 @@ func setState(s: String) -> void:
 				_hook("onFirstSpotted")
 
 # ------------------------------------------------------------------------------------ movement
-# Speeds: it walks everywhere (1.3-2.8 m/s). It only runs to attack: the charge and the bluff lunge.
+# Speeds: it walks everywhere (1.3-2.8 m/s), trotting up to ~3.4 m/s when something has made it
+# curious. It only runs to attack: the charge and the bluff lunge.
+func _curious(c: float) -> void: curiosity = maxf(curiosity, clampf(c, 0.0, 1.0))
+func _lookSpeed(sm: float) -> float: return minf(TROT_SPEED, lerpf(WALK_SPEED, TROT_SPEED, curiosity) * sm)
+
 func canUse(link: Dictionary) -> bool:
 	if link.type == "climb": return allowRoof
 	if link.type == "ladder": return false # lions don't climb ladders: escalators, or the facade to the roof
@@ -374,7 +393,7 @@ func follow(dt: float, speed: float, accel: float = 4) -> bool:
 	curSpeed = U.approach(curSpeed, speed * align, dt * accel * (2.5 if speed > 5 else 1.0))
 	var stp := minf(d, curSpeed * dt)
 	pos.x += (dx / d) * stp; pos.z += (dz / d) * stp
-	pos = Phys.resolveCircle(pos, 0.5, _cols(floor), walkY + LION_LEAP, hopY)
+	pos = Phys.resolveCircle(pos, Nav.LION_R, _cols(floor), walkY + LION_LEAP, hopY)
 	pos.y = floor * C.H + hopY
 	return false
 
@@ -483,6 +502,7 @@ func hearNoise(f: int, x: float, z: float, radius: float) -> bool:
 	var g := _or(navs[f].randomPointNear(x + U.rand(-err, err), z + U.rand(-err, err), 1.5), {"x": x, "z": z})
 	investigate = {"f": f, "x": g.x, "z": g.z}
 	goTo(investigate)
+	_curious(0.3 + 0.6 * clampf(1 - d / radius, 0, 1)) # a loud bang close by: it trots over
 	if d < 9: awareness = maxf(awareness, 0.45)
 	if not wasInvestigating and randf() < 0.5: _growl(0.45, 1.3)
 	return true
@@ -505,6 +525,7 @@ func forceHunt(p) -> void:
 	setState(ST.INVESTIGATE)
 	investigate = lastSeen.duplicate()
 	goTo(investigate)
+	_curious(1.0)
 
 # ------------------------------------------------------------------------------------ main update
 func update(dt: float, p, env: Dictionary) -> void:
@@ -543,7 +564,9 @@ func update(dt: float, p, env: Dictionary) -> void:
 	# sound through floors: quieter and muffled
 	var fd := absi(p.floor - floor)
 	audio.lionOccl = minf(1, fd * 0.4 + (0.15 if dist > 60 else 0.0))
+	curiosity = maxf(0.0, curiosity - dt * 0.03)
 	_scent(dt, p, same, d)
+	_farScent(dt, p, same, d)
 	_beamCue(dt, p, same, d, env, v)
 	_lightCue(dt, p, same, env)
 
@@ -564,7 +587,7 @@ func update(dt: float, p, env: Dictionary) -> void:
 		elif v > 0 and awareness > 0.7: setState(ST.ALERT)
 	# within reach, and nothing solid between you (a shutter or a wall doesn't stop a distance
 	# check); not while it slinks off cowed (RELOCATE ignores you)
-	var reachK := (headReach if headReach > 0 else 1.3) + (0.9 if state == ST.CHARGE else 0.5)
+	var reachK := (headReach if headReach > 0 else 1.56) + (0.9 if state == ST.CHARGE else 0.5)
 	# on the charge it doesn't run into you: it springs from a few metres out, if nothing is in the way
 	if state == ST.CHARGE and v > 0 and trav == null and dy < 1.0 and nav.lineClear(pos.x, pos.z, p.pos.x, p.pos.z, nav.blocked, 0.3):
 		reachK = maxf(reachK, LEAP_RANGE)
@@ -575,25 +598,28 @@ func update(dt: float, p, env: Dictionary) -> void:
 		_hook("onKill")
 
 	_travMoved = false
-	match state:
-		ST.WANDER: _wander(dt, sm, p)
-		ST.INVESTIGATE: _investigate(dt, sm)
-		ST.ALERT: _alert(dt, p, v, d)
-		ST.STALK: _stalk(dt, sm, p, v, d, env)
-		ST.MENACE: _menace(dt, sm, p, v, d, env)
-		ST.LADDER: _ladder(dt, sm, p, v, d)
-		ST.FRENZY: _frenzy(dt, sm, p, v, d)
-		ST.CHARGE: _charge(dt, sm, p, v)
-		ST.TIRED: _tired(dt, v)
-		ST.SEARCH: _search(dt, sm)
-		ST.RELOCATE:
-			if follow(dt, 2.6): setState(ST.WANDER); pauseT = 2
-		ST.KILL: _kill(dt, p, dx, dz, d)
-		ST.FLEE:
-			if follow(dt, 2.8) or (fleeMax > 0 and stateTime > fleeMax): fleeMax = 0.0; setState(ST.WANDER); pauseT = 1 # backs off, then straight back on the prowl
-		ST.IDLE: curSpeed = U.approach(curSpeed, 0, dt * 6); posture = U.approach(posture, 1, dt)
-		ST.FORAGE: _forageStep(dt, sm)
-		ST.FEED: _feedStep(dt)
+	if airSniffT > 0 and not (state in FAR_SCENT_STATES): airSniffT = 0.0; farGoal = null
+	if airSniffT > 0: _airSniff(dt)
+	else:
+		match state:
+			ST.WANDER: _wander(dt, sm, p)
+			ST.INVESTIGATE: _investigate(dt, sm)
+			ST.ALERT: _alert(dt, sm, p, v, d)
+			ST.STALK: _stalk(dt, sm, p, v, d, env)
+			ST.MENACE: _menace(dt, sm, p, v, d, env)
+			ST.LADDER: _ladder(dt, sm, p, v, d)
+			ST.FRENZY: _frenzy(dt, sm, p, v, d)
+			ST.CHARGE: _charge(dt, sm, p, v)
+			ST.TIRED: _tired(dt, v)
+			ST.SEARCH: _search(dt, sm)
+			ST.RELOCATE:
+				if follow(dt, 2.6): setState(ST.WANDER); pauseT = 2
+			ST.KILL: _kill(dt, p, dx, dz, d)
+			ST.FLEE:
+				if follow(dt, 2.8) or (fleeMax > 0 and stateTime > fleeMax): fleeMax = 0.0; setState(ST.WANDER); pauseT = 1 # backs off, then straight back on the prowl
+			ST.IDLE: curSpeed = U.approach(curSpeed, 0, dt * 6); posture = U.approach(posture, 1, dt)
+			ST.FORAGE: _forageStep(dt, sm)
+			ST.FEED: _feedStep(dt)
 	# a state that stands still (alert, tired, feeding...) still rides an escalator off
 	if trav != null and not _travMoved: _traverse(dt, 2.0)
 	_watchdog(dt)
@@ -605,7 +631,7 @@ func update(dt: float, p, env: Dictionary) -> void:
 ## pressed against a corner the path cuts): step out to the nearest free nav cell and plan again.
 func _watchdog(dt: float) -> void:
 	var moving: bool = trav == null and path != null and not path.is_empty() and \
-		state in [ST.WANDER, ST.INVESTIGATE, ST.SEARCH, ST.STALK, ST.CHARGE, ST.RELOCATE, ST.FLEE, ST.FORAGE, ST.FRENZY, ST.TIRED]
+		state in [ST.WANDER, ST.INVESTIGATE, ST.ALERT, ST.SEARCH, ST.STALK, ST.CHARGE, ST.RELOCATE, ST.FLEE, ST.FORAGE, ST.FRENZY, ST.TIRED]
 	if not moving or Vector2(pos.x - _stuckRef.x, pos.z - _stuckRef.z).length() > 1.0:
 		_stuckT = 0.0; _stuckRef = pos; return
 	_stuckT += dt
@@ -650,6 +676,7 @@ func _scent(dt: float, p, same: bool, d: float) -> void:
 			var err2 := (1 - prox) * 7
 			var g := _or(nav.randomPointNear(p.pos.x + U.rand(-err2, err2), p.pos.z + U.rand(-err2, err2), 1.5), {"x": p.pos.x, "z": p.pos.z})
 			investigate = {"f": p.floor, "x": g.x, "z": g.z}; goTo(investigate)
+			_curious(0.5 + 0.5 * prox) # fresh scent right here: it hurries to it
 		return
 	# trail: crossing a fresh scent line makes it follow toward the newest point it can find
 	if (state == ST.WANDER or state == ST.SEARCH) and stateTime > 2:
@@ -661,7 +688,60 @@ func _scent(dt: float, p, same: bool, d: float) -> void:
 				var tgt: Dictionary = newer[mini(newer.size() - 1, 4)]
 				audio.sniff(_P(headPos()), 0.45)
 				setState(ST.INVESTIGATE); investigate = {"f": tgt.f, "x": tgt.x, "z": tgt.z}; goTo(investigate)
+				_curious(0.55)
 				break
+
+# Far scent. A lion's nose is far better than its eyes: well past the ~10 m where it can place you,
+# it catches your smell drifting through the mall from 40-80 m (more the hungrier it is). From out
+# there it only gets a bearing, not a place: it stops, lifts its nose into the air, sniffs, turns
+# that way and walks over, unhurried, to where the smell seems to come from. Walls and shutters
+# cut it down; a floor between you more so (it rises up the open wells better than it sinks).
+# Each waft it follows brings it closer, until the close-range nose (_scent) takes over.
+const FAR_SCENT_STATES := [ST.WANDER, ST.SEARCH, ST.IDLE]
+func farScentRange(p, same: bool) -> float:
+	var r := 40.0 + 25.0 * hunger + 15.0 * aggression
+	if p.speed > 3.0: r *= 1.15 # running hard, sweating: a stronger smell
+	if not same: r *= 0.6 if p.floor > floor else 0.4
+	return r
+
+func _farScent(dt: float, p, same: bool, d: float) -> void:
+	farCool -= dt
+	if farCool > 0 or airSniffT > 0 or dormant or cage != null or trav != null or _pscript(p): return
+	if not (state in FAR_SCENT_STATES) or stateTime < 2.0: return
+	if absi(p.floor - floor) > 1 or (p.floor == C.ROOF and not allowRoof): return
+	if confusedT > 0 and p.floor != floor: return # lost you up a ladder: it doesn't know the way
+	farT -= dt
+	if farT > 0: return
+	farT = 1.0
+	var dd: float = d if same else U.hypot(p.pos.x - pos.x, p.pos.z - pos.z)
+	var r := farScentRange(p, same)
+	if same and _wallBetween(pos.x, pos.z, p.pos.x, p.pos.z, p.lift): r *= 0.6
+	if dd > r: return
+	var k := 1.0 - dd / r
+	if randf() > 0.25 + 0.5 * k: return # it catches a waft now and then, more often up close
+	var err := clampf(dd * 0.2, 4.0, 14.0) * (1.0 - 0.4 * k)
+	var g = navs[p.floor].randomPointNear(p.pos.x + U.rand(-err, err), p.pos.z + U.rand(-err, err), 3)
+	if g == null: return
+	farGoal = {"f": p.floor, "x": g.x, "z": g.z, "k": k}
+	airDir = atan2(p.pos.x - pos.x, p.pos.z - pos.z) + U.rand(-0.3, 0.3)
+	airSniffT = U.rand(1.6, 2.6); sniffT = 0.0
+	path = null; route = []
+	awareness = maxf(awareness, 0.15 + 0.15 * k) # it doesn't know it's you yet: something to look into
+	farCool = U.rand(14.0, 24.0) * (1.0 - 0.4 * hunger)
+
+## Nose up into the air, turning to the smell, then off it goes.
+func _airSniff(dt: float) -> void:
+	airSniffT -= dt
+	curSpeed = U.approach(curSpeed, 0, dt * 6)
+	headDown = 0
+	turnToward(airDir, dt, 1.8)
+	sniffT -= dt
+	if sniffT <= 0: sniffT = U.rand(0.6, 0.9); audio.sniff(_P(headPos()), 0.55)
+	if airSniffT > 0: return
+	var g: Dictionary = farGoal
+	setState(ST.INVESTIGATE)
+	investigate = {"f": g.f, "x": g.x, "z": g.z}; goTo(investigate)
+	_curious(0.15 + 0.3 * g.k) # a faint smell: a walk, quickening as it gets stronger
 
 # A flashlight in a dark mall is a beacon: even facing away, it notices the light moving on
 # walls and floor and comes to see what it is. Shining it right at it is faster.
@@ -677,6 +757,7 @@ func _beamCue(dt: float, p, same: bool, d: float, env: Dictionary, v: float) -> 
 	var g := _or(nav.randomPointNear(p.pos.x + U.rand(-err, err), p.pos.z + U.rand(-err, err), 2), {"x": p.pos.x, "z": p.pos.z})
 	setState(ST.INVESTIGATE)
 	heading = atan2(p.pos.x - pos.x, p.pos.z - pos.z) * 0.5 + heading * 0.5
+	_curious(0.95 if env.get("flashOnLion", false) else 0.75) # a light moving in the dark: it trots to it
 	investigate = {"f": p.floor, "x": g.x, "z": g.z}; goTo(investigate)
 	awareness = maxf(awareness, 0.25)
 	if randf() < 0.6: _growl(0.6, 1.6); jawT = 0.8
@@ -822,7 +903,7 @@ func _wander(dt: float, sm: float, p) -> void:
 			if p.floor < C.ROOF or allowRoof:
 				var err := U.lerp(16, 4, aggression)
 				var q = navs[p.floor].randomPointNear(p.pos.x + U.rand(-err, err), p.pos.z + U.rand(-err, err), 3)
-				if q != null: setState(ST.INVESTIGATE); investigate = _merge({"f": p.floor}, q); goTo(investigate); return
+				if q != null: setState(ST.INVESTIGATE); investigate = _merge({"f": p.floor}, q); goTo(investigate); _curious(0.3 + 0.4 * aggression); return
 	if pauseT > 0 and trav == null:
 		pauseT -= dt; curSpeed = U.approach(curSpeed, 0, dt * 6); headDown = 1
 		return
@@ -833,14 +914,15 @@ func _wander(dt: float, sm: float, p) -> void:
 	if follow(dt, 1.6 * sm): path = null; route = []; pauseT = U.rand(0.4, 1.4) * (1 - 0.5 * aggression) # a quick sniff, then on
 
 func _investigate(dt: float, sm: float) -> void:
-	posture = U.approach(posture, 0.3, dt)
+	posture = U.approach(posture, lerpf(0.3, 0.1, curiosity), dt) # curious: head up, ears forward
 	if investigate != null and investigate.get("light", false) and player != null and player.floor != floor:
 		_underLight(dt, sm); return
 	if not looking:
 		if path == null and trav == null and route.is_empty() and investigate != null: goTo(investigate)
-		# in the finale it's coming for you on the roof: a fast hunting lope; otherwise it walks
+		# in the finale it's coming for you on the roof: a fast hunting lope; otherwise it walks,
+		# or trots when it's curious
 		var hunting: bool = allowRoof and investigate != null and investigate.f == C.ROOF
-		if follow(dt, (4.2 if hunting else 2.1) * sm): looking = 4
+		if follow(dt, 5.0 * sm if hunting else _lookSpeed(sm)): looking = 4
 	else:
 		looking -= dt; headDown = 1
 		curSpeed = U.approach(curSpeed, 0, dt * 6)
@@ -910,11 +992,26 @@ func _underLight(dt: float, sm: float) -> void:
 		if randf() < 0.7: _growl(0.7, U.rand(1.4, 2.4)); jawT = 0.8
 		else: _snarl(0.75); jawT = 1.0
 
-func _alert(dt: float, p, v: float, d: float) -> void:
+# Something moved out there. It freezes for a moment and stares, then walks over to see what it
+# is, head up; the more it wants to know, the quicker it goes, up to a trot. Not a run.
+func _alert(dt: float, sm: float, p, v: float, d: float) -> void:
 	looking = 0
-	curSpeed = U.approach(curSpeed, 0, dt * 6)
-	posture = U.approach(posture, 0.5, dt * 2)
-	if lastSeen != null: turnToward(atan2(lastSeen.x - pos.x, lastSeen.z - pos.z), dt, 2.5)
+	if v > 0: _curious(0.5 + 0.5 * minf(1.0, v))
+	if stateTime < 1.1 or lastSeen == null:
+		curSpeed = U.approach(curSpeed, 0, dt * 6)
+		posture = U.approach(posture, 0.5, dt * 2)
+		if lastSeen != null: turnToward(atan2(lastSeen.x - pos.x, lastSeen.z - pos.z), dt, 2.5)
+	else:
+		posture = U.approach(posture, 0.15, dt * 2)
+		repathT -= dt
+		if repathT <= 0 or (path == null and trav == null and route.is_empty()):
+			repathT = 1.0
+			if U.hypot(lastSeen.x - pos.x, lastSeen.z - pos.z) > 2.0: goTo(lastSeen)
+		if path != null or trav != null or not route.is_empty():
+			if follow(dt, _lookSpeed(sm)): path = null; route = []
+		else:
+			curSpeed = U.approach(curSpeed, 0, dt * 6)
+			turnToward(atan2(lastSeen.x - pos.x, lastSeen.z - pos.z), dt, 2.5)
 	if awareness >= 1: setState(ST.STALK)
 	elif v > 0 and p.sprinting and d < 16: setState(ST.CHARGE)
 	elif lostTime > 2.5 and lastSeen != null: setState(ST.INVESTIGATE); investigate = lastSeen; goTo(lastSeen)
@@ -1098,7 +1195,7 @@ func _startLeap() -> void:
 	if dd > 0.01:
 		dir /= dd
 		heading = atan2(dir.x, dir.z)
-		var travel := maxf(0.0, dd - ((headReach if headReach > 0 else 1.3) - 0.15))
+		var travel := maxf(0.0, dd - ((headReach if headReach > 0 else 1.56) - 0.15))
 		leapTo = pos + dir * travel
 		leapDur = clampf(travel / v0, 0.32, 0.7)
 		leapH = clampf(0.3 + 0.12 * travel, 0.3, 0.8)
@@ -1447,6 +1544,7 @@ func _animate(dt: float, p) -> void:
 	elif sp < 0.3: look = sin(t * 0.4) * 0.6 # scanning
 	var neckX := 0.12 + sin(gait) * 0.04 * (1.0 if sp > 0.05 else 0.0)
 	if headDown: neckX = 0.55 + sin(t * 7) * 0.05        # sniffing the floor
+	if airSniffT > 0: neckX = -0.25 + sin(t * 7) * 0.04   # nose up, scenting the air
 	if st == ST.FEED and not (headUpT > 0): neckX = 0.7 + maxf(0, sin(t * 3.1)) * 0.14 + sin(t * 11) * 0.03 # tearing at the meat
 	if c > 0.3: neckX = U.lerp(neckX, 0.42, c)              # head low, level with the shoulders
 	if gallop: neckX = 0.25
@@ -1590,7 +1688,8 @@ func _poseV2(dt: float, p, sp: float, c: float, rr: float) -> void:
 	var caged := st == ST.CAGED and player != null and ((dist < 13 and same) or flashT > 0)
 	# ---- body: locomotion
 	var mv := clampf(sp / 0.6, 0, 1)
-	galS = clampf((sp - 3.0) / 1.6, 0, 1)
+	# up to ~3.4 m/s (a curious trot) it stays on the walk clip, just a quicker step; the gallop is for attacks
+	galS = clampf((sp - 3.8) / 1.4, 0, 1)
 	var g := galS * galS * (3 - 2 * galS)
 	var wWalk := mv * (1 - g) * (1 - c)
 	var wStalk := mv * (1 - g) * c
@@ -1647,6 +1746,7 @@ func _poseV2(dt: float, p, sp: float, c: float, rr: float) -> void:
 	lookPitchS = U.approach(lookPitchS, pitchT * (1 - busy), dt * 2.5)
 	var nx := 0.0
 	if headDown and feedW < 0.5: nx = (0.5 - 0.25 * c) + sin(t * 7) * 0.04 # nose to the floor, sniffing
+	if airSniffT > 0: nx = -0.35 + sin(t * 7) * 0.04                        # nose up, scenting the air
 	if roarPose > 0 and act != "roar" and not kill: nx = -0.4                # roaring on the move
 	neckXS = U.approach(neckXS, nx, dt * 3)
 	_turn(J.neck, neckXS * 0.6 - lookPitchS * 0.3, lookS * 0.3)
@@ -1840,7 +1940,7 @@ func _useGltf(model: Node3D) -> void:
 	var inner := Node3D.new(); inner.name = "GltfInner"
 	inner.add_child(model); wrap.add_child(inner)
 	if size.x > size.z: inner.rotation.y = -PI / 2
-	var k := 3.3 / maxf(size.x, size.z) # nose to tail tip (the whole rig is then scaled by the root's 1.1)
+	var k := 3.3 / maxf(size.x, size.z) # nose to tail tip (the whole rig is then scaled by the root's 1.32)
 	inner.scale = Vector3.ONE * k
 	var b2 := _meshBox(model, wrap)
 	var cen := b2.get_center()

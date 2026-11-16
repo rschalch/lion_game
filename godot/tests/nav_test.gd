@@ -280,7 +280,7 @@ func _real_world(root) -> void:
 		var n: NavGrid
 		if f == C.GROUND: n = NavGrid.new(-C.CITY_EXT - 1, -C.CITY_EXT - 1, C.CITY_EXT + 1, C.CITY_EXT + 1, 0.5)
 		else: n = NavGrid.new(C.XMIN - 1, C.ZMIN - 1, C.XMAX + 1, C.ZMAX + 1, 0.5)
-		n.build(B.colliders, B.navBlocks, 0.5, C.walkGround if f == C.GROUND else C.inFootprint)
+		n.build(B.colliders, B.navBlocks, Nav.LION_R, C.walkGround if f == C.GROUND else C.inFootprint)
 		navs.append(n)
 		print("  floor %d: %d colliders, build %d ms" % [f, B.colliders.size(), Time.get_ticks_msec() - tf])
 	var exits := []

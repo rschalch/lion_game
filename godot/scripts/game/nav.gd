@@ -6,6 +6,10 @@ extends RefCounted
 ## Low furniture the lion simply leaps onto / over (m).
 const LION_LEAP := 1.25
 
+## The lion's body radius (m): its wall collision, and how far the nav grid keeps its paths off walls.
+## Scaled with the model (lion_model.gd root scale 1.32 -> 0.5 * 1.2).
+const LION_R := 0.6
+
 ## Plan which links to take to get from {f,x,z} to {f,x,z}. Returns [{link, forward}] (may be empty),
 ## or null when no route exists.
 static func planRoute(links: Array, from: Dictionary, to: Dictionary, canUse: Callable):

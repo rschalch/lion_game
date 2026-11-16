@@ -117,6 +117,47 @@ func run(root, _args):
 	print("  investigated around (%.1f, %.1f)" % [lion.pos.x, lion.pos.z])
 	check(Lion.ST.WANDER in seen, "investigate -> looks around -> wander (%s)" % [seen])
 
+	# 2b) going to look: a faint, far noise is worth a walk; a loud one close by makes it trot. Never a run
+	var topSpeed := func(secs: float) -> float:
+		var top := 0.0
+		var tt := 0.0
+		while tt < secs and lion.state == Lion.ST.INVESTIGATE:
+			lion.update(1.0 / 30, player, {"playerLit": false, "flashOnLion": false}); tt += 1.0 / 30
+			top = maxf(top, lion.curSpeed)
+		return top
+	lion.reset({"f": 4, "x": -40.0, "z": -35.0}); lion.farCool = 99.0
+	lion.hearNoise(4, -10, -35, 32)
+	var faint: float = topSpeed.call(6.0)
+	lion.reset({"f": 4, "x": -40.0, "z": -35.0}); lion.farCool = 99.0
+	lion.hearNoise(4, -18, -35, 60)
+	var keen: float = topSpeed.call(6.0)
+	check(faint < 2.7 and keen > 2.9 and keen <= Lion.TROT_SPEED + 0.01,
+		"faint cue: walks over (%.2f m/s); curious: trots, doesn't run (%.2f m/s)" % [faint, keen])
+
+	# 2c) its nose: you're 50 m off down a corridor, in the dark, out of sight. It catches your scent,
+	# stops with its nose in the air, turns your way and walks over to roughly where you are
+	lion.reset({"f": 4, "x": -40.0, "z": -35.0}); seen.clear(); lion.farCool = 0.0
+	player.pos = Vector3(10, 4 * C.H, -35); player.floor = 4
+	var sniffs0: int = audio.calls.get("sniff", 0)
+	var sawAir := false
+	var tt2 := 0.0
+	while tt2 < 20 and lion.state != Lion.ST.INVESTIGATE:
+		lion.update(1.0 / 30, player, {"playerLit": false, "flashOnLion": false}); tt2 += 1.0 / 30
+		if lion.airSniffT > 0: sawAir = true
+	check(sawAir and audio.calls.get("sniff", 0) > sniffs0, "far scent at 50 m: stops and sniffs the air")
+	check(lion.state == Lion.ST.INVESTIGATE and lion.investigate != null and lion.investigate.f == 4 \
+		and U.hypot(lion.investigate.x - 10, lion.investigate.z + 35) < 15 and lion.awareness < 0.35,
+		"...then heads for roughly where you are, without knowing it's you yet (%s)" % [lion.investigate])
+	# out of range: a hundred metres away it smells nothing
+	lion.reset({"f": 4, "x": -40.0, "z": -35.0}); lion.farCool = 0.0
+	player.pos = Vector3(70, 4 * C.H, 45)
+	sawAir = false
+	for i in 300:
+		lion.update(1.0 / 30, player, {"playerLit": false, "flashOnLion": false})
+		if lion.airSniffT > 0: sawAir = true
+	check(not sawAir, "no far scent beyond its range")
+	player.pos = Vector3(60, 4 * C.H, 40)
+
 	# 3) the player in view with a torch -> alert -> stalk -> charge/menace -> kill (open corridor at z = -35)
 	lion.reset({"f": 4, "x": -40.0, "z": -35.0}); seen.clear()
 	lion.heading = PI / 2 # facing +x
