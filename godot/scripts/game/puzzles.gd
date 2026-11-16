@@ -93,6 +93,14 @@ func reset() -> void:
 	if lamps.has("beaconTop"): main._setLamp(lamps.beaconTop, 0x331111)
 	door.open = 0.0; door.mesh.position.x = door.x0; door.collider.off = false
 
+## After a load (main._applySave) set solved/data: the clue texts, lamps and the Ops door to match.
+func refreshProps() -> void:
+	_plaqueLabel.text = _plaqueText()
+	_posterLabel.text = data.lion
+	for id in lamps: if id != "beaconTop": _setLamp(id, solved.get(id, false))
+	if solved.door:
+		door.open = 1.0; door.mesh.position.x = door.x0 + 2.1; door.collider.off = true
+
 func _plaqueText() -> String:
 	var d: Dictionary = data.date
 	return "HALVORSEN GALLERIA\n\nOpened to the public on\n%d %s %d\n\n\"A city under one roof\"" % [d.day, PuzzleLogic.MONTHS[d.month - 1], d.year]
@@ -307,6 +315,7 @@ func readPosterFn() -> void:
 
 # ---------------------------------------------------------------- the panel
 func openPuzzle(id: String) -> void:
+	seen[id] = true
 	var d := {"id": id, "type": "", "title": "%s · %d/10" % [TITLES[id], ORDER.find(id) + 1], "html": "", "data": {},
 		"onSolve": func(): main.puzzleSolved(id),
 		"onWrong": func(kind): main.puzzleWrong(id, kind),
@@ -319,7 +328,6 @@ func openPuzzle(id: String) -> void:
 		"door":
 			d.type = "keypad"; d.data = {"code": data.date.code}
 			d.html = "A yellow sticky note on the frame: <i>\"New code = the day we opened. DD MM. It's on the plaque downstairs if you forget. Stop writing it down! — Facilities\"</i>"
-	seen[id] = true
 		"breaker":
 			# the layout is made once: stepping away (or the lion arriving) keeps your progress
 			if not data.has("lights"): data.lights = {"state": PuzzleLogic.lightsScramble()}
@@ -356,19 +364,6 @@ func openPuzzle(id: String) -> void:
 			d.html = "A three-number padlock. The roof crew forgot the code so often that someone scratched a riddle into the lid. The three numbers are all different."
 	main.openPuzzlePanel(d)
 
-# ---------------------------------------------------------------- objectives + map markers
-func objective(step: int) -> String:
-	match step:
-		1:
-			if not seen.has("door"): return "Get into the <b>Operations Room</b> — Level 2, west wing (north side). The door has a keypad."
-			if readPlaque: return "Open the <b>Operations door</b>: the code is the opening date on the plaque, DDMM."
-			return "The door code is the mall's <b>opening date</b>. Read the <b>plaque</b> in the Grand Atrium, Ground Floor."
-		3: return "Reset the tripped <b>breakers</b> — Operations Room."
-		4:
-			if not seen.has("login") or readPoster: return "Log in to the <b>operations console</b>."
-			return "The console password is tonight's star. Read the <b>show poster</b> in the Grand Atrium, Ground Floor."
-		5: return "Call for help on the <b>emergency radio</b> — Ops console."
-		6:
 # ---------------------------------------------------------------- hints
 ## Three hints per puzzle, asked for one at a time from the panel: a nudge, then where to look or
 ## how to go about it, then (nearly) the answer. Worked out when asked, so they fit what you have.
@@ -462,6 +457,19 @@ func hint(id: String, lv: int) -> String:
 				_: return "The code is <b>%s %s %s</b>." % [code[0], code[1], code[2]]
 	return ""
 
+# ---------------------------------------------------------------- objectives + map markers
+func objective(step: int) -> String:
+	match step:
+		1:
+			if not seen.has("door"): return "Get into the <b>Operations Room</b> — Level 2, west wing (north side). The door has a keypad."
+			if readPlaque: return "Open the <b>Operations door</b>: the code is the opening date on the plaque, DDMM."
+			return "The door code is the mall's <b>opening date</b>. Read the <b>plaque</b> in the Grand Atrium, Ground Floor."
+		3: return "Reset the tripped <b>breakers</b> — Operations Room."
+		4:
+			if not seen.has("login") or readPoster: return "Log in to the <b>operations console</b>."
+			return "The console password is tonight's star. Read the <b>show poster</b> in the Grand Atrium, Ground Floor."
+		5: return "Call for help on the <b>emergency radio</b> — Ops console."
+		6:
 			var n := notesFound.count(true)
 			if n < 3: return "Find the <b>torn safe combination</b> (%d/3) — %s." % [n, ", ".join(noteFloors.map(func(f): return C.FLOOR_SHORT[f]))]
 			return "Open the <b>security safe</b> — Operations Room."

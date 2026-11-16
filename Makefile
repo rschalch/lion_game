@@ -12,7 +12,7 @@ TEST     = $(GODOT) --headless --path $(PROJECT) res://tests/runner.tscn --
 SHOT     = $(GODOT) --audio-driver Dummy --path $(PROJECT) res://tests/runner.tscn --
 
 # headless suites that `make test` runs, in order
-TESTS ?= core lion lion_face audio cage bugs puzzle_logic puzzle_ui world_parts nav game
+TESTS ?= core lion lion_face audio cage bugs puzzle_logic puzzle_ui save world_parts nav game
 
 LION_V2  := models/lion_v2
 LION_BLEND := $(LION_V2)/lion_v2_master.blend

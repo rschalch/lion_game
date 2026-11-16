@@ -27,6 +27,8 @@ var onStart: Callable
 var onResume: Callable
 var onRetry: Callable
 var onRestart: Callable
+var onSave: Callable            # -> String: what to show under the pause buttons
+var onLoad: Callable
 var settings: Settings          # set by main; the settings screen reads and changes it
 var _settingsFrom := "intro"
 
@@ -499,6 +501,7 @@ func _buildScreens() -> void:
 	_gap(v, 9)
 	var row := _buttons(v, false)
 	el.startBtn = _button(row, "Enter the dark", false, func(): if onStart.is_valid(): onStart.call())
+	el.continueBtn = _button(row, "Continue saved game", true, func(): if onLoad.is_valid(): onLoad.call())
 	_button(row, "Settings", true, func(): openSettings("intro"))
 	_quitButton(row)
 	_gap(v, 14)
@@ -512,9 +515,15 @@ func _buildScreens() -> void:
 	_gap(v, 9)
 	row = _buttons(v, true)
 	el.resumeBtn = _button(row, "Resume", false, func(): if onResume.is_valid(): onResume.call())
+	el.saveBtn = _button(row, "Save game", true, func():
+		if onSave.is_valid(): _html(el.saveNote, onSave.call()); el.saveNote.visible = true; _fitCard("pause"))
+	el.loadBtn = _button(row, "Load saved game", true, func(): if onLoad.is_valid(): onLoad.call())
 	el.restartBtn = _button(row, "Restart from the beginning", true, func(): if onRestart.is_valid(): onRestart.call())
 	_button(row, "Settings", true, func(): openSettings("pause"))
 	_quitButton(row)
+	_gap(v, 10)
+	el.saveNote = _p(v, "", 13, DIM, true, 3)
+	el.saveNote.visible = false
 	# a click anywhere on the pause screen resumes (except on restart)
 	el.pause.gui_input.connect(func(e):
 		if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT and onResume.is_valid(): onResume.call())
@@ -527,6 +536,7 @@ func _buildScreens() -> void:
 	_gap(v, 9)
 	row = _buttons(v, true)
 	el.retryBtn = _button(row, "Try again from the last checkpoint", false, func(): if onRetry.is_valid(): onRetry.call())
+	el.endLoadBtn = _button(row, "Load saved game", true, func(): if onLoad.is_valid(): onLoad.call())
 	el.againBtn = _button(row, "Start over", true, func(): if onRestart.is_valid(): onRestart.call())
 	_quitButton(row)
 
@@ -542,6 +552,7 @@ func _buildScreens() -> void:
 	_gap(v, 12)
 	row = _buttons(v, true)
 	_button(row, "Back", false, func(): closeSettings())
+	refreshSaveButtons()
 
 func _ready() -> void:
 	get_viewport().size_changed.connect(_layout)
@@ -609,6 +620,18 @@ func _fillSettings() -> void:
 ## JS show(id, on)
 func showEl(id: String, on: bool) -> void:
 	el[id].visible = on
+	if on and id in ["intro", "pause", "end"]:
+		if id == "pause": el.saveNote.visible = false
+		refreshSaveButtons()
+
+## The load buttons only show when there is a save; the pause note starts empty each time.
+func refreshSaveButtons() -> void:
+	if not el.has("continueBtn"): return
+	var has := SaveGame.exists()
+	var what := SaveGame.describe() if has else ""
+	for b in [el.continueBtn, el.loadBtn, el.endLoadBtn]:
+		b.visible = has
+		b.tooltip_text = what
 
 ## main.js wrote #endTitle / #endText / #retryBtn directly
 func setEnd(title: String, html: String, showRetry: bool) -> void:

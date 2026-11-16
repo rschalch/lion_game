@@ -44,6 +44,7 @@ const G0 := {
 var G: Dictionary = G0.duplicate(true)   # the run's state (G0: how every run starts)
 var pickups: Array = []
 var _remainsNodes: Array = []            # blood pools left where it fed (freed on restart)
+var _remainsData: Array = []             # ...and where they are, for a save
 var _hatchLid0 := 0.0                    # the hatch lid's closed angle
 var _foodLeft: Array = []                # each food spot's scraps at closing time
 ## Lookups by floor and place, built once (P4: these used to scan every zone, door and pickup
@@ -167,6 +168,8 @@ func _ready() -> void:
 	hud.onResume = func(): input.lock()
 	hud.onRetry = func(): respawn()
 	hud.onRestart = func(): restartGame()
+	hud.onSave = func() -> String: return saveGame()
+	hud.onLoad = func(): if not loadGame(): hud.toast("The saved game couldn't be loaded.")
 	# first frame: show the intro behind the overlay
 	rig.update(player, 0.016)
 	_finalize_textures.call_deferred()
@@ -344,6 +347,7 @@ func _remains(o: Dictionary) -> void:
 		bone.rotation.z = PI / 2; bone.rotation.y = U.rand(0, 3); bone.position.y = 0.04; g.add_child(bone)
 	g.position = Vector3(o.x, o.f * C.H, o.z); add_child(g)
 	_remainsNodes.append(g)
+	_remainsData.append({"f": o.f, "x": o.x, "z": o.z, "big": big})
 
 # ------------------------------------------------------------------ elevator
 func elevUpdate(dt: float) -> void:
@@ -942,6 +946,21 @@ func respawn() -> void:
 ## would make; this puts back everything play changes, rolls new puzzle values and pickups, and
 ## returns to the title screen.
 func restartGame() -> void:
+	_resetRun()
+	# the screens
+	rig.setMode("first"); rig.shake = 0.0; hud.mode(rig.mode)
+	hud.clearSubs(); hud.timer(""); hud.showMap = false
+	for id in ["end", "pause", "hud"]: hud.showEl(id, false)
+	hud.showEl("intro", true)
+	hud.refreshSaveButtons()
+	gfx.setDanger(0.0)
+	music.setTarget({"dread": 0.0, "tension": 0.0, "stalk": 0.0, "chase": 0.0})
+	input.unlock()
+	rig.update(player, 0.016)
+
+## Everything play changes, back to closing time (restartGame, and loadGame before it applies
+## the save). place: roll new pickups (a load puts back the saved ones instead).
+func _resetRun(place := true) -> void:
 	_timers.clear()
 	closeConsole(false)
 	audio.suspend()   # quiet on the title screen; Start resumes it
@@ -986,7 +1005,7 @@ func restartGame() -> void:
 	for r in rings: r.m.queue_free()
 	rings.clear()
 	for g in _remainsNodes: if is_instance_valid(g): g.queue_free()
-	_remainsNodes.clear()
+	_remainsNodes.clear(); _remainsData.clear()
 	flare.visible = false; flareLight.light_energy = 0.0
 	heli.g.visible = false; heliSpot.light_energy = 0.0
 	if heli.sound: heli.sound.stop(); heli.sound = null
@@ -995,16 +1014,91 @@ func restartGame() -> void:
 	lion = _newLion()
 	player.reset(C.START)
 	player.flashlight = true; player.battery = 1.0; player.cans = 2; player.fuses = 0; player.meat = 0
-	_placePickups()
+	if place: _placePickups()
+
+# ------------------------------------------------------------------ save / load (scripts/game/save_game.gd)
+## Pause screen "Save game". Returns the message the pause screen shows.
+func saveGame() -> String:
+	var why := SaveGame.canSave(self)
+	if why != "": return why
+	if not SaveGame.save(self): return "Couldn't write the save file."
+	hud.refreshSaveButtons()
+	return "Saved. " + SaveGame.describe()
+
+## Title, pause and end screens "Load saved game": the building back to closing time, then the
+## save laid over it, and straight into play.
+func loadGame() -> bool:
+	var d = SaveGame.load_data(self)
+	if d == null: return false
+	var fromTitle: bool = G.phase == "intro"
+	_resetRun(false)
+	_applySave(d)
 	# the screens
 	rig.setMode("first"); rig.shake = 0.0; hud.mode(rig.mode)
-	hud.clearSubs(); hud.timer(""); hud.showMap = false
-	for id in ["end", "pause", "hud"]: hud.showEl(id, false)
-	hud.showEl("intro", true)
+	hud.clearSubs(); hud.timer(""); hud.showMap = G.hasMap
+	for id in ["end", "pause", "intro", "settings"]: hud.showEl(id, false)
+	hud.showEl("hud", true)
 	gfx.setDanger(0.0)
-	music.setTarget({"dread": 0.0, "tension": 0.0, "chase": 0.0})
-	input.unlock()
+	if fromTitle: audio.init(); music.start()
+	else: audio.resume()
+	G.phase = "playing"
+	input.lock()
 	rig.update(player, 0.016)
+	hud.say([["you", "Where was I… Right. Keep quiet."]])
+	return true
+
+func _applySave(d: Dictionary) -> void:
+	var g: Dictionary = G0.duplicate(true)
+	g.merge(d.G, true)
+	G = g
+	var navDirty := {}
+	# you
+	var ps: Dictionary = d.player
+	player.reset({"f": ps.f, "x": ps.x, "z": ps.z, "yaw": ps.yaw})
+	player.pitch = ps.pitch; player.stamina = ps.stamina
+	player.flashlight = ps.flashlight; player.battery = ps.battery
+	player.cans = ps.cans; player.fuses = ps.fuses; player.meat = ps.meat
+	if ps.crouching: player.crouching = true; player.eyeH = Player.P.eyeCrouch
+	# the puzzles
+	var pz: Dictionary = d.puzzles
+	puzzles.solved = pz.solved; puzzles.data = pz.data
+	puzzles.notesFound = pz.notesFound; puzzles.noteFloors = pz.noteFloors
+	puzzles.hasCard = pz.hasCard; puzzles.hasFlare = pz.hasFlare
+	puzzles.readPlaque = pz.readPlaque; puzzles.readPoster = pz.readPoster
+	puzzles.seen = pz.seen; puzzles.hintLevel = pz.hintLevel; puzzles.padLightsOn = pz.padLightsOn
+	puzzles.refreshProps()
+	if puzzles.solved.door: navDirty[C.OPS.f] = true
+	if puzzles.solved.hatch:
+		world.hatchOpen = true; _setLamp(world.hatch.lampMat, 0x22ff66); world.hatch.lid.rotation.x = -1.9
+	for i in world.breakerLamps.size(): _setLamp(world.breakerLamps[i], 0x22ff66 if i < G.inserted else 0xff2a1a)
+	# the building
+	for i in d.brokenDoors:
+		var dr: Dictionary = world.doors[i]
+		dr.broken = true; dr.collider.off = true; dr.raise = 1.0; dr.lift = 2.4
+		world.applyDoor.call(dr); navDirty[dr.f] = true
+	for f in mini(world.litFloors.size(), d.litFloors.size()):
+		world.litFloors[f] = d.litFloors[f]
+		if f < world.M.fixtures.size(): world.M.fixtures[f].emission_energy_multiplier = 0.8 if world.litFloors[f] else 0.0
+	for i in mini(world.foodSpots.size(), d.foodLeft.size()): world.foodSpots[i].left = d.foodLeft[i]
+	elev = {"floor": d.elevFloor, "door": 0.0, "state": "idle", "target": d.elevFloor, "t": 0.0, "openT": 0.0}
+	for o in d.remains: _remains(o)
+	# what's lying around
+	for q in d.pickups:
+		makePickup(q.type, q.f, q.x, q.y, q.z)
+		if q.has("piece"): pickups[-1].piece = q.piece
+	# the lion: caged, or loose where it was, as hungry and as angry as it was
+	var ls: Dictionary = d.lion
+	if G.pro.stage >= 9:
+		var c: Dictionary = world.cage
+		c.door.visible = false; c.debris.visible = true; c.col.off = true; navDirty[c.f] = true
+	if not ls.caged:
+		lion.reset({"f": ls.f, "x": ls.x, "z": ls.z})
+	for k in SaveGame.LION_KEYS:
+		if ls.has(k): lion.set(k, ls[k])
+	for m in d.thrownMeat:
+		var mesh := meatMesh(); mesh.position = Vector3(m.x, m.f * C.H + 0.02, m.z); mesh.rotation.y = U.rand(0, 6); add_child(mesh)
+		thrownMeat.append({"f": m.f, "x": m.x, "z": m.z, "mesh": mesh, "landed": true, "eaten": false})
+	for f in navDirty: rebuildNav(f)
 
 func win() -> void:
 	G.phase = "won"; G.wonT = 0.0

@@ -23,6 +23,17 @@ The game opens full screen. **Settings** (on the start screen and the pause scre
 
 Choices are saved in `user://settings.cfg`.
 
+**Save and load:** the pause screen has **Save game** and **Load saved game**. The title screen has **Continue saved game** and the end screen has **Load saved game**; these buttons only show once a save exists. There is one slot, `user://savegame.dat`, and each save replaces the last one. A save keeps the whole run:
+
+- the story so far and the checkpoint
+- where you are and which way you face, your battery, cans, fuses and meat
+- the lion: caged or loose, where it is, how hungry and how angry it is, how full it is, and whether it knows you're there
+- all ten puzzles, with this run's codes and how far you got in each, plus the clues you've read and the hints you've used
+- the pickups still lying around, the shutters you forced, the lit floors and the elevator
+- what's left in the kitchens, the meat you threw and the blood where it fed
+
+You can't save while the lion is hunting you or within 25 m on your floor, while you're on a ladder, an escalator or in a moving elevator, or once the flare is lit. The pause screen tells you why. Code: `scripts/game/save_game.gd`, `saveGame` / `loadGame` in `scripts/game/main.gd`. Test: `tests/save_test.gd`.
+
 The mall is generated from code at start-up, which takes about 6 s. Store signs and facades finish drawing during the first few seconds of play.
 
 ## What's different from the browser version
