@@ -62,7 +62,8 @@ func open(d: Dictionary) -> void:
 		"wires": _buildWires()
 		"binary": _buildBinary()
 		"code": _buildCode()
-	var foot := "Press <kbd>Esc</kbd> to step away." if type == "wheels" else "Press <kbd>E</kbd> or <kbd>Esc</kbd> to step away."
+	_buildHints()
+	var foot := "Press <kbd>Esc</kbd> to step away." if type == "wheels" else "Press <kbd>E</kbd> or <kbd>Esc</kbd> to step away. <kbd>H</kbd> for a hint."
 	var f := hud._rtl(_box, {"font": hud._font("mono"), "size": 11, "color": Color("#6f9bbd"), "wrap": false, "tags": {"kbd": hud._kbd()}})
 	hud._html(f, foot + " The lion doesn't wait while you think.")
 	visible = true
@@ -81,6 +82,39 @@ func _solve(msg: String) -> void:
 func _wrong(msg: String, kind := "") -> void:
 	_setStatus(msg, BAD)
 	if kind != "" and def.has("onWrong"): def.onWrong.call(kind)
+	_wrongs += 1
+	if _wrongs >= 2 and _hintBtn and _hintsUsed == 0: _hintBtn.text = "STUCK? GET A HINT"
+
+# ---------------------------------------------------------------- hints
+## def.hint(level) -> String gives hint 1..def.hintMax; def.hintsUsed are shown again on reopening.
+var _hintBtn: Button
+var _hintText: RichTextLabel
+var _hintsUsed := 0
+var _wrongs := 0
+
+func _buildHints() -> void:
+	_hintBtn = null; _hintText = null; _wrongs = 0
+	if not def.has("hint"): return
+	_hintsUsed = def.get("hintsUsed", 0)
+	_hintText = _text(_box, "", 13, Color("#ffd27a"))
+	var r := _row(_box)
+	_hintBtn = _btn(r, "", showHint, 220, 30, 12)
+	_hintsShow()
+
+## The next hint, or (once all are out) the last one worked out again for the current state.
+func showHint() -> void:
+	if not _hintBtn or _done: return
+	_hintsUsed = mini(_hintsUsed + 1, def.hintMax)
+	def.hint.call(_hintsUsed)
+	_hintsShow()
+
+func _hintsShow() -> void:
+	var mx: int = def.hintMax
+	var lines: Array = []
+	for lv in range(1, _hintsUsed + 1): lines.append("<b>Hint %d.</b> %s" % [lv, def.hint.call(lv)])
+	_hintText.visible = _hintsUsed > 0
+	hud._html(_hintText, "<br>".join(lines))
+	_hintBtn.text = "HINT %d/%d" % [_hintsUsed + 1, mx] if _hintsUsed < mx else "UPDATE LAST HINT"
 
 func _setStatus(t: String, c: Color) -> void:
 	_status.text = t; _status.add_theme_color_override("font_color", c)
@@ -132,6 +166,7 @@ func _wheel(parent: Node, get_text: Callable, step: Callable) -> Label:
 func key(e: InputEventKey) -> bool:
 	if not visible or _done: return false
 	var k := e.physical_keycode
+	if k == KEY_H and type != "wheels": showHint(); return true
 	match type:
 		"keypad":
 			if k >= KEY_0 and k <= KEY_9: _keyDigit(str(k - KEY_0)); return true

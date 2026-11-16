@@ -48,6 +48,7 @@ All by **Kevin MacLeod** (incompetech.com), licensed under **Creative Commons: B
 | --- | --- | --- |
 | dread.mp3 | "Lost Frontier" | exploring in the dark |
 | tension.mp3 | "Unseen Horrors" | the lion is close or stalking |
+| stalk.mp3 | "Malicious", from 0:56 to the end, looped | the lion is loose and on your floor, within earshot |
 | chase.mp3 | "Volatile Reaction" | the lion is charging |
 | sting.mp3 | "Hush" (the hit at 1:34) | the lion spots you |
 

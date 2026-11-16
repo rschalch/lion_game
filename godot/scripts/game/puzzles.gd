@@ -31,6 +31,8 @@ var hasCard := false
 var hasFlare := false
 var readPlaque := false
 var readPoster := false
+var seen := {}        # id -> true once you've tried that lock (the objective then names its clue)
+var hintLevel := {}   # id -> how many hints you've asked for there (0..3)
 
 # where things are (world x/z; floor-relative y)
 var DOOR := {}      # Operations door: slab + keypad on the corridor side
@@ -72,6 +74,7 @@ func _newRun() -> void:
 	data = {}
 	notesFound = [false, false, false]; noteFloors = []
 	hasCard = false; hasFlare = false; readPlaque = false; readPoster = false; padLightsOn = false
+	seen = {}; hintLevel = {}
 	data.date = PuzzleLogic.openingDate()
 	data.lion = PuzzleLogic.lionName()
 	data.radio = PuzzleLogic.radioTarget()
@@ -289,23 +292,34 @@ func interaction():
 func readPlaqueFn() -> void:
 	readPlaque = true
 	var d: Dictionary = data.date
-	main.hud.say([["sys", "Bronze plaque: HALVORSEN GALLERIA — opened to the public on <b>%d %s %d</b>." % [d.day, PuzzleLogic.MONTHS[d.month - 1], d.year]]])
+	var lines: Array = [["sys", "Bronze plaque: HALVORSEN GALLERIA — opened to the public on <b>%d %s %d</b>." % [d.day, PuzzleLogic.MONTHS[d.month - 1], d.year]]]
+	if not solved.door:
+		lines.append(["you", "\"The day we opened, DD MM\" — that's the Ops door code. <b>%s</b>." % d.code] if seen.has("door") \
+			else ["you", "Opening day. Someone might use that for a code."])
+	main.hud.say(lines)
 
 func readPosterFn() -> void:
 	readPoster = true
-	main.hud.say([["sys", "Poster: WILD NIGHTS — starring <b>%s</b>, the king of the savannah. Tonight 21:00." % data.lion],
-		["you", "%s. So that's its name." % data.lion.capitalize()] if main.G.pro.cage else ["you", "%s… a lion. Here, tonight." % data.lion.capitalize()]])
+	var lines: Array = [["sys", "Poster: WILD NIGHTS — starring <b>%s</b>, the king of the savannah. Tonight 21:00." % data.lion],
+		["you", "%s. So that's its name." % data.lion.capitalize()] if main.G.pro.cage else ["you", "%s… a lion. Here, tonight." % data.lion.capitalize()]]
+	if seen.has("login") and not solved.login: lines.append(["you", "Tonight's headliner. That's the console password: <b>%s</b>." % data.lion])
+	main.hud.say(lines)
 
 # ---------------------------------------------------------------- the panel
 func openPuzzle(id: String) -> void:
 	var d := {"id": id, "type": "", "title": "%s · %d/10" % [TITLES[id], ORDER.find(id) + 1], "html": "", "data": {},
 		"onSolve": func(): main.puzzleSolved(id),
 		"onWrong": func(kind): main.puzzleWrong(id, kind),
-		"onBeep": func(_i): main.audio.blip()}
+		"onBeep": func(_i): main.audio.blip(),
+		"hintsUsed": hintLevel.get(id, 0), "hintMax": HINTS,
+		"hint": func(lv: int) -> String:
+			hintLevel[id] = maxi(hintLevel.get(id, 0), lv)
+			return hint(id, lv)}
 	match id:
 		"door":
 			d.type = "keypad"; d.data = {"code": data.date.code}
-			d.html = "A yellow sticky note on the frame: <i>\"New code = the day we opened. DD MM. Stop writing it down! — Facilities\"</i>"
+			d.html = "A yellow sticky note on the frame: <i>\"New code = the day we opened. DD MM. It's on the plaque downstairs if you forget. Stop writing it down! — Facilities\"</i>"
+	seen[id] = true
 		"breaker":
 			# the layout is made once: stepping away (or the lion arriving) keeps your progress
 			if not data.has("lights"): data.lights = {"state": PuzzleLogic.lightsScramble()}
@@ -313,7 +327,7 @@ func openPuzzle(id: String) -> void:
 			d.html = "Fuses in, but the breakers tripped all over the board. Each lever also flips the ones above, below and beside it. Close all nine."
 		"login":
 			d.type = "wheels"; d.data = {"answer": data.lion}
-			d.html = "SUPERVISOR LOGIN. Password hint: <i>tonight's headliner</i>.<br>Type the letters or turn the wheels."
+			d.html = "SUPERVISOR LOGIN. Password hint: <i>tonight's headliner</i>. (%d letters)<br>Type the letters or turn the wheels." % data.lion.length()
 		"radio":
 			d.type = "radio"; d.data = {"target": data.radio}
 			d.html = "Channel 16 is dead: the presets were wiped when the power went. Find the emergency services by ear: the needle steadies as you get close."
@@ -345,11 +359,109 @@ func openPuzzle(id: String) -> void:
 # ---------------------------------------------------------------- objectives + map markers
 func objective(step: int) -> String:
 	match step:
-		1: return "Get into the <b>Operations Room</b> — Level 2, west wing (north side). The door has a keypad."
+		1:
+			if not seen.has("door"): return "Get into the <b>Operations Room</b> — Level 2, west wing (north side). The door has a keypad."
+			if readPlaque: return "Open the <b>Operations door</b>: the code is the opening date on the plaque, DDMM."
+			return "The door code is the mall's <b>opening date</b>. Read the <b>plaque</b> in the Grand Atrium, Ground Floor."
 		3: return "Reset the tripped <b>breakers</b> — Operations Room."
-		4: return "Log in to the <b>operations console</b>."
+		4:
+			if not seen.has("login") or readPoster: return "Log in to the <b>operations console</b>."
+			return "The console password is tonight's star. Read the <b>show poster</b> in the Grand Atrium, Ground Floor."
 		5: return "Call for help on the <b>emergency radio</b> — Ops console."
 		6:
+# ---------------------------------------------------------------- hints
+## Three hints per puzzle, asked for one at a time from the panel: a nudge, then where to look or
+## how to go about it, then (nearly) the answer. Worked out when asked, so they fit what you have.
+const HINTS := 3
+const LEVER_NAMES := ["top-left", "top-middle", "top-right", "middle-left", "centre", "middle-right", "bottom-left", "bottom-middle", "bottom-right"]
+
+func hint(id: String, lv: int) -> String:
+	var atrium := "the <b>Grand Atrium</b> by the stage, %s" % C.FLOOR_NAME[C.GROUND]
+	match id:
+		"door":
+			var d: Dictionary = data.date
+			match lv:
+				1: return "The code is the day the mall <b>opened</b>: day then month, two digits each. 5 March would be 0503."
+				2: return "You read it on the plaque: opened <b>%d %s</b>." % [d.day, PuzzleLogic.MONTHS[d.month - 1]] if readPlaque \
+					else "The opening date is on the bronze <b>plaque</b> on a stand in %s. It's marked on your map." % atrium
+				_: return "Opened %d %s → type <b>%s</b>." % [d.day, PuzzleLogic.MONTHS[d.month - 1], d.code] if readPlaque \
+					else "Go and read the plaque (map marker <b>Plaque</b>). The code is its day and month: 2 + 2 digits."
+		"breaker":
+			match lv:
+				1: return "Each lever flips itself <b>and</b> the levers directly above, below, left and right of it. Pressing one twice undoes it."
+				2: return "Order doesn't matter, and no lever ever needs pressing twice. Try a corner, watch which ones change, and work from there."
+				_:
+					var sol := PuzzleLogic.lightsSolution(data.lights.state) if data.has("lights") else []
+					return "From where the board is now, press each of these once: <b>%s</b>." % ", ".join(sol.map(func(i): return LEVER_NAMES[i]))
+		"login":
+			match lv:
+				1: return "\"Tonight's headliner\" is the star of tonight's show at the mall. The password is a name, %d letters." % data.lion.length()
+				2: return "You read it on the poster: the star is <b>%s</b>." % data.lion if readPoster \
+					else "There's a <b>show poster</b> on an easel in %s, next to the plaque. It's marked on your map." % atrium
+				_: return "Type <b>%s</b>." % data.lion if readPoster \
+					else "Read the show poster (map marker <b>Poster</b>): the big name under \"starring\" is the password. It starts with <b>%s</b>." % data.lion[0]
+		"radio":
+			var t: Dictionary = data.radio
+			match lv:
+				1: return "Click COARSE ◀ ▶ until the bar is longest, then FINE. The bar jitters less the closer you are."
+				2: return "Yellow means close, within a couple of MHz. Only the exact frequency turns it <b>green</b> with a clear voice. Then TRANSMIT."
+				_: return "Emergency services are on <b>%s</b>." % PuzzleLogic.radioFreq(t.coarse, t.fine)
+		"safe":
+			var missing: Array = []
+			for i in 3:
+				if not notesFound[i]: missing.append(C.FLOOR_NAME[noteFloors[i]])
+			match lv:
+				1:
+					if missing.size(): return "The guard tore the combination into three scraps and left them on <b>shop counters</b>: still missing on %s. Each is marked <b>Note</b> on your map." % ", ".join(missing)
+					return "You have all three scraps. Put each number on its own dial, in order: 1st, 2nd, 3rd."
+				2: return "Each scrap writes its number differently: the 1st in digits, the 2nd in <b>Roman numerals</b> (X = 10, V = 5, I = 1, IV = 4, IX = 9), the 3rd spelled out in words."
+				_:
+					if missing.size() == 3: return "Find the scraps first: follow the <b>Note</b> markers on your map (%s). The dial numbers are on them." % ", ".join(missing)
+					var parts: Array = []
+					for i in 3: parts.append("%02d" % data.combo[i] if notesFound[i] else "??")
+					return "Dial <b>%s</b>.%s" % [" – ".join(parts), "" if missing.is_empty() else " The ?? scraps are still out there."]
+		"pump":
+			match lv:
+				1: return "Water comes in on the left and must leave at the outlet on the right. Click a valve to turn it; right-click turns it back. Blue shows where water reaches."
+				2: return "Follow the blue from the inlet: find the first grey valve next to it and turn it until it turns blue too. Repeat."
+				_:
+					var wrong: Array = PuzzleLogic.pipesWrongOnPath(data.pipes.grid) if data.has("pipes") else []
+					if wrong.is_empty(): return "One route works with every valve on it already right: follow the blue."
+					return "Turn these valves (row, column, counted from the top-left): <b>%s</b>." % ", ".join(wrong.map(func(p): return "%d,%d" % [p.y + 1, p.x + 1]))
+		"hatch":
+			match lv:
+				1: return "Press PLAY THE PATTERN, watch which pads light, then click the same pads in the same order."
+				2: return "Say the colours aloud as they flash. Round 1 is 4 flashes, then 5, then 6. A wrong press makes a new pattern and a loud alarm."
+				_:
+					if not data.has("simon") or not data.simon.has("seq"): return "Press PLAY THE PATTERN first, then ask again."
+					var n: int = PuzzlePanel.SIMON_ROUNDS[data.simon.get("round", 0)]
+					var names := ["Red", "Blue", "Yellow", "Green"]
+					return "This round: <b>%s</b>." % ", ".join(data.simon.seq.slice(0, n).map(func(i): return names[i]))
+		"wires":
+			var a: Array = data.wires.answer
+			match lv:
+				1: return "Every wire gets its own terminal. Start with the firm facts in the note (end / middle / \"does not go to\") and cross out what can't be."
+				2:
+					var w := int(data.code.code) % 4   # fixed per run, so asking again gives the same wire
+					return "One for free: <b>%s goes to terminal %d</b>." % [PuzzleLogic.WIRES[w].capitalize(), a[w] + 1]
+				_: return "Red → T%d, Blue → T%d, Yellow → T%d, Green → T%d." % [a[0] + 1, a[1] + 1, a[2] + 1, a[3] + 1]
+		"beacon":
+			var c: int = data.channel
+			var up: Array = []
+			for v in [8, 4, 2, 1]:
+				if c & v: up.append(str(v))
+			match lv:
+				1: return "Raise levers so the numbers above the raised ones add up to <b>%d</b>." % c
+				2: return "Start with the biggest lever that fits under %d, raise it, and see how much is left." % c
+				_: return "Raise <b>%s</b> (= %d), leave the rest down." % [" + ".join(up), c]
+		"flare":
+			var code: String = data.code.code
+			match lv:
+				1: return "Each line is an old guess and how close it was. \"Nothing is right\" rules out all three of its numbers. Start there."
+				2: return "The first number is <b>%s</b>." % code[0]
+				_: return "The code is <b>%s %s %s</b>." % [code[0], code[1], code[2]]
+	return ""
+
 			var n := notesFound.count(true)
 			if n < 3: return "Find the <b>torn safe combination</b> (%d/3) — %s." % [n, ", ".join(noteFloors.map(func(f): return C.FLOOR_SHORT[f]))]
 			return "Open the <b>security safe</b> — Operations Room."
@@ -365,9 +477,13 @@ func markers(step: int) -> Array:
 	var m: Array = []
 	var p := func(f, x, z, label): m.append({"f": f, "x": x, "z": z, "label": label, "primary": true})
 	match step:
-		1: p.call(DOOR.f, DOOR.x, DOOR.z + 1.0, "Ops")
+		1:
+			p.call(DOOR.f, DOOR.x, DOOR.z + 1.0, "Ops")
+			if (seen.has("door") or hintLevel.get("door", 0) > 0) and not readPlaque: p.call(PLAQUE.f, PLAQUE.x, PLAQUE.z, "Plaque")
 		3: p.call(C.OPS.f, C.OPS.breaker.x, C.OPS.breaker.z, "Breaker")
-		4, 5: p.call(C.OPS.f, C.OPS.console.x, C.OPS.console.z, "Console")
+		4, 5:
+			p.call(C.OPS.f, C.OPS.console.x, C.OPS.console.z, "Console")
+			if step == 4 and seen.has("login") and not readPoster: p.call(POSTER.f, POSTER.x, POSTER.z, "Poster")
 		6:
 			for q in main.pickups:
 				if q.type == "note" and not q.taken: p.call(q.f, q.x, q.z, "Note")

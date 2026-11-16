@@ -5,17 +5,21 @@ extends Node
 ## by game state:
 ##  - dread:   "Lost Frontier", slow, eerie flute-tone violins (exploring in the dark)
 ##  - tension: "Unseen Horrors", strings, brass and percussion (the lion is close or stalking)
+##  - stalk:   "Malicious", driving strings, flutes and percussion (it's loose and on your floor, close enough
+##             to hear; takes over from dread)
 ##  - chase:   "Volatile Reaction", full orchestra in 7/4 (it's charging)
 ## Plus a stinger (the hit from "Hush") when the lion spots you.
 ## Usage: var music := Music.new(audio); music.start() after audio.init(); music.setTarget({...})
 ## (JS music.set(); `set` is a native Object method in Godot), music.update() every frame.
 
-const TRACKS := {"dread": "res://assets/audio/music/dread.mp3", "tension": "res://assets/audio/music/tension.mp3", "chase": "res://assets/audio/music/chase.mp3"}
-const LEVEL := {"dread": 0.55, "tension": 0.7, "chase": 0.75}
+const TRACKS := {"dread": "res://assets/audio/music/dread.mp3", "tension": "res://assets/audio/music/tension.mp3", "stalk": "res://assets/audio/music/stalk.mp3", "chase": "res://assets/audio/music/chase.mp3"}
+# stalk is mastered ~15 dB hotter than dread/tension (-12.7 vs -27.3 LUFS): 0.3 plays it at ~-23 LUFS,
+# well over the ducked dread and ~12 dB under the chase cue (~-11), so the charge is still a step up
+const LEVEL := {"dread": 0.55, "tension": 0.7, "stalk": 0.3, "chase": 0.75}
 
 var a: AudioEngine
 var started := false
-var target := {"dread": 0.7, "tension": 0.0, "chase": 0.0}
+var target := {"dread": 0.7, "tension": 0.0, "stalk": 0.0, "chase": 0.0}
 var layers := {} # name -> {el: AudioStreamPlayer, g: current gain, v: target gain, tc: time constant}
 var chaseQuietT := 99.0
 var sting: AudioStream
@@ -57,7 +61,7 @@ func update() -> void:
 		var L: Dictionary = layers[nm]
 		var v: float = minf(1.0, target.get(nm, 0.0)) * LEVEL[nm]
 		L.v = v
-		L.tc = (0.25 if v > 0.3 else 1.6) if nm == "chase" else (1.0 if nm == "tension" else 2.0)
+		L.tc = (0.25 if v > 0.3 else 1.6) if nm == "chase" else (1.0 if nm == "tension" else (1.5 if nm == "stalk" and v > L.g else (3.0 if nm == "stalk" else 2.0)))
 	# the chase cue restarts from its opening hit if it has been silent for a while
 	var ch = layers.get("chase")
 	if target.chase > 0.3:

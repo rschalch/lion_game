@@ -114,7 +114,7 @@ static func pipesGen(w := 5, h := 4) -> Dictionary:
 			if masks[i] == 0: masks[i] = rotMask([5, 3, 7][randi() % 3], randi() % 4)   # straight, elbow, tee
 		var tiles: Array = []
 		for m in masks: tiles.append({"m": m, "r": 0})
-		var g := {"w": w, "h": h, "src": src, "dst": dst, "tiles": tiles}
+		var g := {"w": w, "h": h, "src": src, "dst": dst, "tiles": tiles, "path": path}
 		for t in tiles: t.r = randi() % 4
 		if not pipesSolved(g): return g
 	return {}
@@ -164,6 +164,27 @@ static func pipesFlow(g: Dictionary) -> Dictionary:
 	return {"wet": wet, "done": done}
 
 static func pipesSolved(g: Dictionary) -> bool: return pipesFlow(g).done
+
+## The tiles on the built route that are not yet turned to fit it (for the hint).
+static func pipesWrongOnPath(g: Dictionary) -> Array:
+	var out: Array = []
+	for p in g.get("path", []):
+		var t: Dictionary = g.tiles[p.y * g.w + p.x]
+		if rotMask(t.m, t.r) != t.m: out.append(p)
+	return out
+
+## Which breaker levers to press, once each, to close every breaker from this state.
+static func lightsSolution(state: Array) -> Array:
+	for mask in 512:
+		var s := state.duplicate()
+		for i in 9:
+			if mask & (1 << i): lightsPress(s, i)
+		if lightsSolved(s):
+			var out: Array = []
+			for i in 9:
+				if mask & (1 << i): out.append(i)
+			return out
+	return []
 
 # ---------------------------------------------------------------- 7 · hatch lock (memory)
 static func simonSequence(n: int) -> Array:

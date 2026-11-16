@@ -22,7 +22,7 @@ func run(root: Node, _args: Array):
 	var music := Music.new(audio)
 	music.start()
 	print("music layers: ", music.layers.keys(), " sting: ", music.sting != null)
-	if music.layers.size() != 3 or music.sting == null: print("FAIL music"); fails += 1
+	if music.layers.size() != 4 or music.sting == null: print("FAIL music"); fails += 1
 
 	audio.setListener(Vector3(0, 1.6, 0), Vector3(0, 0, -1))
 	var near := Vector3(3, 1.3, -4); var far := {"x": 60.0, "y": 1.3, "z": 10.0}
@@ -50,7 +50,7 @@ func run(root: Node, _args: Array):
 	audio.ding(near); audio.chime(near); audio.hum(near, 3.0); audio.powerUp(); audio.flare(near)
 	var heli = audio.helicopter()
 	audio.creak(far); audio.drip(far)
-	music.setTarget({"dread": 0.75, "tension": 0.5, "chase": 1.0}); music.update(); music.stinger(); music.stinger("good")
+	music.setTarget({"dread": 0.75, "tension": 0.5, "stalk": 0.8, "chase": 1.0}); music.update(); music.stinger(); music.stinger("good")
 	if ft == null or heli == null: print("FAIL handles"); fails += 1
 	heli.setPos(Vector3(0, 40, 0)); heli.setVol(0.9)
 	print("active voices: ", audio._voices.size())

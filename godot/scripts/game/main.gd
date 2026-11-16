@@ -1008,7 +1008,7 @@ func restartGame() -> void:
 
 func win() -> void:
 	G.phase = "won"; G.wonT = 0.0
-	music.setTarget({"dread": 0.3, "tension": 0, "chase": 0}); music.stinger("good")
+	music.setTarget({"dread": 0.3, "tension": 0, "stalk": 0, "chase": 0}); music.stinger("good")
 	hud.say([["radio", "We've got you. Hold on!", 3]])
 
 # ------------------------------------------------------------------ input bindings
@@ -1201,7 +1201,15 @@ func update(dt: float) -> void:
 	if chase: danger = 1
 	if G.phase == "won": danger = 0
 	audio.heartbeat(dt, danger)
-	music.setTarget({"dread": 0.75, "tension": 0.0 if G.phase == "won" else clampf(danger * 1.1 + (0.12 if lion.knows else 0.0) + (0.3 if G.step >= ST_SURVIVE else 0.0), 0, 1) * (0.35 if chase else 1.0), "chase": 1 if (chase and G.phase != "won") else 0})
+	# Before the escape you don't know there's a lion: only the dread (plus the tension layer once
+	# you've stood at its cage). Once it's loose, being on its floor within earshot brings in the
+	# stalk cue, rising from 45 m to full at 15 m: it pushes the dread back and silences the tension
+	# layer (gone by 37.5 m), whose brass and percussion would muddy its strings.
+	var loose: bool = G.pro.stage >= 9
+	var near := 0.0
+	if loose and same and not chase and G.phase != "won": near = clampf((45.0 - lion.dist) / 30.0, 0, 1)
+	var tension := 0.0 if G.phase == "won" or not (loose or G.pro.cage) else clampf(danger * 1.1 + (0.12 if lion.knows else 0.0) + (0.3 if G.step >= ST_SURVIVE else 0.0), 0, 1) * (0.35 if chase else 1.0)
+	music.setTarget({"dread": 0.75 * (1.0 - 0.75 * near), "tension": tension * clampf(1.0 - 4.0 * near, 0, 1), "stalk": near, "chase": 1 if (chase and G.phase != "won") else 0})
 	if G.phase != "dying": hud.danger(0.3 + 0.1 * sin(G.time * 12) if chase else danger * 0.14)
 	gfx.setDanger(gfx.danger + ((1.0 if chase else danger) - gfx.danger) * minf(1, dt * 3))
 	if player.stamina < 0.35 and floor(G.time / 0.9) != floor((G.time - dt) / 0.9): audio.breath(0.08 + (0.35 - player.stamina) * 0.5)

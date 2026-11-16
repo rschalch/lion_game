@@ -29,6 +29,28 @@ func run(root: Node, _args: Array):
 	var Pn: PuzzlePanel = main.hud.puzzle
 	var fails := 0
 	main.setStep(1)
+	# hints: every level of every puzzle says something, before and after reading the clues
+	P.data.lights = {"state": PuzzleLogic.lightsScramble()}
+	P.data.pipes = {"grid": PuzzleLogic.pipesGen()}
+	for id in P.ORDER:
+		for lv in range(1, P.HINTS + 1):
+			var h: String = P.hint(id, lv)
+			if h.strip_edges() == "": fails += 1; print("empty hint ", id, " ", lv)
+	var sol: Array = PuzzleLogic.lightsSolution(P.data.lights.state)
+	var ls: Array = P.data.lights.state.duplicate()
+	for i in sol: PuzzleLogic.lightsPress(ls, i)
+	if not PuzzleLogic.lightsSolved(ls): fails += 1; print("breaker hint solution is wrong")
+	P.data.erase("lights"); P.data.erase("pipes")
+	print("door hints before plaque: ", [P.hint("door", 2), P.hint("door", 3)])
+	P.openPuzzle("door")
+	_key(KEY_H); _key(KEY_H)
+	if Pn._hintsUsed != 2 or P.hintLevel.door != 2: fails += 1; print("H key hints: ", Pn._hintsUsed)
+	print("door objective after trying: ", main.objectiveText())
+	if not main.markers().any(func(m): return m.label == "Plaque"): fails += 1; print("no plaque marker")
+	P.readPlaqueFn()
+	_press("HINT 3/3")
+	if not P.hint("door", 3).contains(P.data.date.code): fails += 1; print("door hint 3 lacks code")
+	main.closeConsole()
 	# 1 keypad: a wrong code first (makes noise, locks 2 s), then the right one by keyboard
 	P.openPuzzle("door")
 	for ch in "9999": _key(KEY_0 + int(ch))
