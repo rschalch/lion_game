@@ -174,7 +174,7 @@ static func makeMaterials() -> Dictionary:
 		"redLamp": Mat.basic({"color": 0xff2a1a}),
 		"fabric": std.call({"color": 0x5a2230, "roughness": 1, "side": "double"}),
 		"poster": each.call([0x6a1a2a, 0x1a3a6a, 0x5a4a1a, 0x2a5a3a], {"roughness": 0.6}),
-		"fixtures": [],
+		"fixtures": [], "ceilings": [],
 	}
 	M.floorL = []
 	M.wallL = []
@@ -206,6 +206,8 @@ static func makeMaterials() -> Dictionary:
 	for f in range(0, C.ROOF + 1):
 		var em = C.LEVEL_STYLE[C.levelOf(f)].fix if f >= C.GROUND and f < C.FLOORS else 0xe8fff0
 		M.fixtures.append(std.call({"color": 0x3a3a3a, "emissive": em, "emissiveIntensity": 0.0, "roughness": 0.6}))
+		# one ceiling per floor, so a floor with its lights on can have a pale ceiling (main.gd)
+		M.ceilings.append(std.call({"color": 0x232325, "roughness": 1}))
 	return M
 
 # ---------------------------------------------------------------------------------------------
@@ -250,6 +252,14 @@ static func buildWorld(scene: Node3D) -> Dictionary:
 		W.meatStores.append(st)
 	return W
 
+## The slab under floor f over rect r. Its underside is the ceiling of floor f - 1, so it is built
+## into that floor's ceiling group with that floor's ceiling material: it then takes that floor's
+## lighting (render layer) and pales when that floor's lights are on.
+static func slab(W: Dictionary, f: int, r: Dictionary, M: Dictionary) -> void:
+	var below := maxi(0, f - 1)
+	var B: FloorBuilder = W.floors[below]
+	B.box((r.minX + r.maxX) / 2, (f - below) * C.H - 0.16, (r.minZ + r.maxZ) / 2, r.maxX - r.minX, 0.3, r.maxZ - r.minZ, M.ceilings[below], {"collide": false, "cast": false, "ceil": f > 0})
+
 static func buildFloor(W: Dictionary, f: int, M: Dictionary, rng, edges: Array) -> void:
 	var B: FloorBuilder = W.floors[f]
 	var P := Frame.new(B)
@@ -270,7 +280,7 @@ static func buildFloor(W: Dictionary, f: int, M: Dictionary, rng, edges: Array) 
 		var mat: Material = M.marble if kind == "plaza" else (M.marbleWarm if kind in ["court", "corner", "link"] else M.floorL[lv])
 		var tile := 4.0 if mat == M.floorL[lv] else 8.0
 		for r in WB.rectMinus(fr, holes):
-			B.box((r.minX + r.maxX) / 2, -0.16, (r.minZ + r.maxZ) / 2, r.maxX - r.minX, 0.3, r.maxZ - r.minZ, M.ceiling, {"collide": false, "cast": false})
+			slab(W, f, r, M)
 			B.floorPlane(r, mat, 0.002, tile)
 	for v in voids:
 		WB.bar(B.collider(v.minX, v.maxX, v.minZ, v.maxZ, 1.1, false)); WP.railing(B, v, M)
@@ -449,7 +459,7 @@ static func buildStreet(ctx: Dictionary, F: Frame, o: Dictionary) -> void:
 			var fz: float = s * SC
 			if code == "D": continue
 			SD = C.SHOP_D if svc.call(i) else o.depth
-			F.ceilPlane({"minX": x0, "maxX": x0 + SW, "minZ": minf(s * SC, s * back), "maxZ": maxf(s * SC, s * back)}, M.ceiling, STORE_CEIL)
+			F.ceilPlane({"minX": x0, "maxX": x0 + SW, "minZ": minf(s * SC, s * back), "maxZ": maxf(s * SC, s * back)}, M.ceilings[f], STORE_CEIL)
 			if svc.call(i): staffCorridor(ctx, F, x0, s, back, rng)
 			if code == "X": # open passage through to a gallery
 				F.box(cx, (STORE_CEIL + CEIL) / 2, fz, 11.1, CEIL - STORE_CEIL, 0.3, M.wallDark, {"collide": false, "ceil": true})

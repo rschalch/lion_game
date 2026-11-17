@@ -11,6 +11,8 @@ extends RefCounted
 
 const DECAY := 1.6
 const THREE_TO_GODOT := 1.0 / PI
+const OTHER_FLOOR_PENALTY := 12.0     # score added to a lit lamp on the floor above/below (m)
+const POWER_BOOST := 1.8             # mains ceiling lights (power: true) once their floor is switched on
 
 var sources: Array
 var lights: Array[OmniLight3D] = []
@@ -91,13 +93,18 @@ func _assign(dt: float, px: float, py: float, pz: float, floor_: int, powerFloor
 	if timer <= 0:
 		timer = 0.2
 		var cand: Array = []
-		var idxs: PackedInt32Array = _byFloor.get(floor_, PackedInt32Array())
-		for i in idxs:
-			var s: Dictionary = sources[i]
-			if not _isOn(s, powerFloors): continue
-			var d := U.hypot(s.x - px, s.y - py, s.z - pz)
-			if d > s.distance + (18 if s.get("power", false) else 34): continue
-			cand.append(Vector2(d - s.intensity * 0.2, i))
+		# your floor, plus the switched-on ceiling lights of the floors just above and below (seen
+		# across the atrium); those rank behind your own floor's
+		for ff in [floor_, floor_ - 1, floor_ + 1]:
+			if ff != floor_ and (ff < 0 or ff >= powerFloors.size() or not powerFloors[ff]): continue
+			var idxs: PackedInt32Array = _byFloor.get(ff, PackedInt32Array())
+			for i in idxs:
+				var s: Dictionary = sources[i]
+				if ff != floor_ and not s.get("power", false): continue
+				if not _isOn(s, powerFloors): continue
+				var d := U.hypot(s.x - px, s.y - py, s.z - pz)
+				if d > s.distance + (18 if s.get("power", false) else 34): continue
+				cand.append(Vector2(d - s.intensity * 0.2 + (0.0 if ff == floor_ else OTHER_FLOOR_PENALTY), i))
 		cand.sort()   # by score (x), then index: a stable order like the JS sort
 		var chosenList: Array = []
 		var chosen := {}
@@ -125,8 +132,12 @@ func _assign(dt: float, px: float, py: float, pz: float, floor_: int, powerFloor
 			intensity[li] = maxf(0.0, intensity[li] - dt * 40)
 		else:
 			var s: Dictionary = sources[si]
+			# a lamp on another floor lights only that floor (no shadows: it would shine through
+			# the slab onto yours)
+			var m: int = 0xFFFFF if s.f == floor_ else FloorBuilder.layerBit(s.f)
+			if l.light_cull_mask != m: l.light_cull_mask = m
 			fade[li] = minf(1.0, fade[li] + dt * 3)
-			intensity[li] = s.intensity * (s.flick if _truthy(s.get("flicker", false)) else 1.0) * fade[li] if _isOn(s, powerFloors) else 0.0
+			intensity[li] = s.intensity * (POWER_BOOST if s.get("power", false) else 1.0) * (s.flick if _truthy(s.get("flicker", false)) else 1.0) * fade[li] if _isOn(s, powerFloors) else 0.0
 		l.light_energy = intensity[li] * THREE_TO_GODOT
 		l.visible = intensity[li] > 0.0
 

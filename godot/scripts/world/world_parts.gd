@@ -1039,7 +1039,7 @@ static func buildRoof(W: Dictionary, M: Dictionary, rng, edges: Array) -> void:
 	var LADDER: Dictionary = C.LADDER
 	for fr in C.FOOTPRINT:
 		for r in WB.rectMinus(fr, C.VOIDS + [LADDER.rect]):
-			B.box((r.minX + r.maxX) / 2, -0.16, (r.minZ + r.maxZ) / 2, r.maxX - r.minX, 0.3, r.maxZ - r.minZ, M.ceiling, {"collide": false, "cast": false})
+			World.slab(W, C.ROOF, r, M)
 			B.floorPlane(r, M.roof, 0.002, 6)
 	# parapet around the outline, with a gap at the East Court where the lion climbs over
 	var ph := 1.1

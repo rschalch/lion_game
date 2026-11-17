@@ -89,6 +89,7 @@ func _ready() -> void:
 	# the escape puzzles' props: built now so their colliders go into the floors' collider sets
 	puzzles = Puzzles.new(self)
 	puzzles.buildProps(world)
+	for B in world.floors: B.applyLayer()   # per-floor render layers for the lit-floor fill
 	var t1 := Time.get_ticks_msec()
 	world.litFloors = []
 	for i in C.ROOF + 1: world.litFloors.append(false)
@@ -1393,6 +1394,11 @@ func updateFlashlight(dt: float) -> void:
 	beam.update(fpos, _flashDir, I / 18.0, camera.global_position, G.time, gfx.fogDensity())
 
 var _drawFar := true
+var _ceilK: Array = []           # per floor, eased 0..1: how pale its ceiling is
+const LIT_FOG := 0.006           # fog density there (dark floors: 0.017)
+const LIT_FOG_COLOR := 0x24211c  # warm grey haze instead of night blue-black
+const CEIL_DARK := 0x232325      # the ceiling material as world.gd builds it
+const CEIL_LIT := 0xcfcac0       # and on a floor with its lights on
 func updateLights(dt: float) -> void:
 	var pf: int = player.floor
 	pool.update(dt, player.pos.x, player.pos.y + 1.5, player.pos.z, pf, world.litFloors)
@@ -1403,9 +1409,22 @@ func updateLights(dt: float) -> void:
 	if far != _drawFar:
 		_drawFar = far
 		FloorBuilder.setDrawDistance(FloorBuilder.VIS_END if far else FloorBuilder.VIS_END_INDOORS)
-	var hemiT := 0.85 if lit else (0.68 if out else (0.55 if roof else 0.6))
-	var fogD := 0.012 if rig.mode == "top" else (0.007 if roof else (0.0085 if out else (0.014 if lit else 0.017)))
-	var fogC := Mat.col(0x0d0b0c if (roof or out) else 0x02040a)
+	# A floor with its lights on reads as a lit mall from anywhere, even seen across the atrium from
+	# a dark floor: the fill lights reach the render layer of every lit floor (plus layer 1 - lion,
+	# player, props - while you stand on one), and each floor's ceiling pales on its own.
+	var mask := 0
+	for f in world.litFloors.size():
+		if world.litFloors[f]: mask |= FloorBuilder.layerBit(f)
+		if _ceilK.size() <= f: _ceilK.append(0.0)
+		_ceilK[f] += ((1.0 if world.litFloors[f] else 0.0) - _ceilK[f]) * minf(1.0, dt * 2)
+		world.M.ceilings[f].albedo_color = Mat.col(CEIL_DARK).lerp(Mat.col(CEIL_LIT), _ceilK[f])
+	if lit: mask |= 1
+	gfx.setLitFloors(mask)
+	# the fog belongs to where you stand: a thin pale haze on a lit floor instead of the night fog,
+	# so the far end of the corridor stays visible
+	var hemiT := 0.68 if out else (0.55 if roof else 0.6)
+	var fogD := 0.012 if rig.mode == "top" else (0.007 if roof else (0.0085 if out else (LIT_FOG if lit else 0.017)))
+	var fogC := Mat.col(0x0d0b0c if (roof or out) else (LIT_FOG_COLOR if lit else 0x02040a))
 	gfx.updateAmbient(dt, hemiT, roof or out, fogC, fogD, player.pos, pf)
 	if flare.visible: flareLight.light_energy = Gfx.lightEnergy(30 + randf() * 15)
 

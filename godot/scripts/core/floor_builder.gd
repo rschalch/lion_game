@@ -88,6 +88,20 @@ func add(obj: Node3D, is_ceil: bool = false) -> Node3D:
 	(ceilGroup if is_ceil else group).add_child(obj)
 	return obj
 
+## Render layer bit of floor f's geometry (layer 1 stays for dynamic things: lion, player, items).
+## A floor's lit-floor fill lights reach only its own geometry (Gfx.setLitFloors).
+static func layerBit(floor_index: int) -> int: return 1 << (floor_index + 1)
+
+## Put everything built for this floor (both groups) on its render layer. Call after the world
+## is built; nodes added later keep the default layer.
+func applyLayer() -> void:
+	var bit := layerBit(f)
+	for g in [group, ceilGroup]: _setLayers(g, bit)
+
+static func _setLayers(n: Node, bit: int) -> void:
+	if n is VisualInstance3D: (n as VisualInstance3D).layers = bit
+	for c in n.get_children(): _setLayers(c, bit)
+
 static func chunkCentre(ck: Vector2i, y: float) -> Vector3:
 	return Vector3((ck.x + 0.5) * CHUNK, y, (ck.y + 0.5) * CHUNK)
 

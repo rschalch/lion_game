@@ -41,6 +41,9 @@ var moonShaft: SpotLight3D           # SpotLight(0x8aa6ff, 5, 0, 0.17, 0.6, 0) f
 var moonDir: DirectionalLight3D      # DirectionalLight(0x9fb4ff), shadows outdoors / on the roof
 const spillEnergy := 0.5 / PI        # main.js spill.intensity = 0.5
 var _fogDensity := 0.05
+const LIT_FILL_COLOR := 0xc9c0b2     # warm white fill on floors with their lights on
+const LIT_FILL_ENERGY := 0.75        # per light (four of them)
+var litFill: Array[DirectionalLight3D] = []
 
 # --- the values main.js drives (three.js units) ---
 var danger := 0.0:            # pipe.grade.uniforms.danger.value
@@ -101,6 +104,17 @@ func setup(root: Node, camera_: Camera3D) -> void:
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_sky_contribution = 0.0
 	env.ambient_light_color = Color((sc.r + gc.r) / 2, (sc.g + gc.g) / 2, (sc.b + gc.b) / 2).linear_to_srgb()
+	# Lit-floor fill: four directional lights from the corners of a tetrahedron light every surface
+	# from all round, like a strong ambient. Their cull mask holds only the render layers of floors
+	# whose lights are on, so each floor is lit (or dark) whichever floor you look from.
+	for d in [Vector3(1, 1, 1), Vector3(-1, -1, 1), Vector3(-1, 1, -1), Vector3(1, -1, -1)]:
+		var l := DirectionalLight3D.new()
+		l.light_color = Mat.col(LIT_FILL_COLOR); l.light_energy = LIT_FILL_ENERGY
+		l.light_specular = 0.0; l.shadow_enabled = false
+		l.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY
+		l.light_cull_mask = 0; l.visible = false
+		l.transform = Transform3D(Basis.looking_at(-d.normalized(), Vector3.UP if absf(d.normalized().y) < 0.99 else Vector3.FORWARD), Vector3.ZERO)
+		add_child(l); litFill.append(l)
 	var half := Color((sc.r - gc.r) / 2, (sc.g - gc.g) / 2, (sc.b - gc.b) / 2).linear_to_srgb()
 	hemiSky = DirectionalLight3D.new(); hemiGround = DirectionalLight3D.new()
 	for l in [hemiSky, hemiGround]:
@@ -174,6 +188,12 @@ func setFlashlight(pos: Vector3, dir: Vector3, k: float) -> void:
 
 ## main.js updateLights after the pool: hemisphere, moonlight (+ its shadows while quality < Low)
 ## and fog easing toward their targets.
+## Which render layers get the lit-floor fill (FloorBuilder.layerBit of each lit floor, plus layer 1
+## for the lion, player and props while you stand on a lit floor). 0 = none.
+func setLitFloors(mask: int) -> void:
+	for l in litFill:
+		l.light_cull_mask = mask; l.visible = mask != 0
+
 func updateAmbient(dt: float, hemiT: float, outdoorsOrRoof: bool, fogC: Color, fogD: float, playerPos: Vector3 = Vector3.ZERO, _pf: int = 0) -> void:
 	hemi += (hemiT - hemi) * minf(1.0, dt * 2)
 	setIntensity(moonDir, 0.9 if outdoorsOrRoof else 0.0)
