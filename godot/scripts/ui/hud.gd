@@ -35,6 +35,8 @@ var _settingsFrom := "intro"
 var el := {} # id -> Control (hud, objective, prompt, ..., intro, pause, end, console)
 var subQueue: Array = []
 var subT := 0.0
+var speak := Callable() # (who, text) -> seconds spoken (AudioEngine.speak), set by main
+var stopSpeech := Callable()
 var floorMaps: Array = [] # ImageTexture per floor (JS: canvases)
 var showMap := true
 var mapMode := "mini"
@@ -700,6 +702,7 @@ func say(lines: Array) -> void:
 
 func clearSubs() -> void:
 	subQueue = []; subT = 0.0; _setSubs("")
+	if stopSpeech.is_valid(): stopSpeech.call()
 
 var _subsHtml := ""
 func _setSubs(cls: String, html := "") -> void:
@@ -727,6 +730,9 @@ func tick(dt: float) -> void:
 			var next: Array = subQueue.pop_front()
 			var who: String = next[0]; var text: String = next[1]
 			var secs: float = next[2] if next.size() > 2 else maxf(2.5, text.length() * 0.06)
+			# a voiced line stays up for as long as it is spoken, plus a breath
+			var spoken: float = speak.call(who, text) if speak.is_valid() else 0.0
+			if spoken > 0.0: secs = spoken + 0.35
 			var cls := "you" if who == "you" else ("radio" if who == "radio" else "sys")
 			var label := "<i>RADIO</i> " if who == "radio" else ""
 			_setSubs(cls, label + text)

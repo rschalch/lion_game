@@ -10,7 +10,30 @@ func run(root: Node, _args: Array):
 	for k in audio.sfx: nSfx += audio.sfx[k].size()
 	for k in audio.steps: nSteps += audio.steps[k].size()
 	print("lion clips: %d  sfx: %d  steps: %d  (init %.0f ms)" % [audio.samples.size(), nSfx, nSteps, tInit])
-	if audio.samples.size() != 41: print("FAIL lion clip count"); fails += 1
+	if audio.samples.size() != 43: print("FAIL lion clip count"); fails += 1
+	# spoken lines: every clip in the index exists, and a subtitle finds its clip through tags,
+	# ellipses and the per-game values (lion name, channel, door code)
+	audio._loadVoiceIndex()
+	var clips: Array = audio.voiceIndex.get("lines", {}).values() + audio.voiceIndex.get("pa", [])
+	for p in audio.voiceIndex.get("patterns", []): clips.append(p.clip)
+	var missing := clips.filter(func(c): return not ResourceLoader.exists(AudioEngine.VOICE_DIR + c + ".mp3"))
+	print("voice clips: %d indexed, %d missing" % [clips.size(), missing.size()])
+	if clips.size() < 170 or missing.size(): print("FAIL voice clips ", missing.slice(0, 5)); fails += 1
+	for pair in [["It saw me. It <b>knows</b> I'm here.", "you/seen_1"],
+			["…What was that?", "you/roar_1"],
+			["Need… a second…", "you/winded_3"],
+			["Kibwe… a lion. Here, tonight.", "you/poster_lion_kibwe"],
+			["Tonight's headliner. That's the console password: <b>SEFU</b>.", "you/poster_pass_sefu"],
+			["Get the helipad lights on and set the landing beacon to channel 11. Then fire a flare so he can see you.", "radio/r_pad_11"],
+			["Maintenance log: spare fuse kits left in open stores on floors B1, G, 6.", "you/breaker_floors_B1_G_6"],
+			["\"The day we opened, DD MM\" — that's the Ops door code. <b>1403</b>.", "you/door_code"],
+			["New: floor lights, elevator and the radio are available at the console.", ""]]:
+		var want: String = (AudioEngine.VOICE_DIR + pair[1] + ".mp3") if pair[1] != "" else ""
+		if audio.voiceClip(pair[0]) != want: print("FAIL voiceClip(%s) = %s" % [pair[0], audio.voiceClip(pair[0])]); fails += 1
+	var spoke := audio.speak("you", "Raw meat. Still cold.")
+	if spoke < 0.5: print("FAIL speak returned %.2f" % spoke); fails += 1
+	if audio.speak("sys", "Supervisor session open.") != 0.0: print("FAIL system lines must stay silent"); fails += 1
+	if audio.paAnnounce(near0()) < 2.0: print("FAIL paAnnounce"); fails += 1
 	if nSfx != 30: print("FAIL sfx count"); fails += 1
 	if nSteps != 43: print("FAIL step count"); fails += 1
 	t0 = Time.get_ticks_usec()
@@ -51,6 +74,14 @@ func run(root: Node, _args: Array):
 	var heli = audio.helicopter()
 	audio.creak(far); audio.drip(far)
 	music.setTarget({"dread": 0.75, "tension": 0.5, "stalk": 0.8, "chase": 1.0}); music.update(); music.stinger(); music.stinger("good")
+	if music.stingGood == null: print("FAIL good stinger"); fails += 1
+	for th in ["title", "death", "win"]:
+		music.theme(th)
+		if music.themeName != th or music._theme == null or not music._theme.playing: print("FAIL theme ", th); fails += 1
+	music.update()
+	if music.layers.values().any(func(L): return L.v > 0.0): print("FAIL layers must hold silent under a theme"); fails += 1
+	music.stopTheme(0.1); music.update()
+	if music.themeName != "" or music.layers.chase.v <= 0.0: print("FAIL stopTheme"); fails += 1
 	if ft == null or heli == null: print("FAIL handles"); fails += 1
 	heli.setPos(Vector3(0, 40, 0)); heli.setVol(0.9)
 	print("active voices: ", audio._voices.size())
@@ -73,3 +104,5 @@ func run(root: Node, _args: Array):
 	await root.get_tree().process_frame
 	print("RESULT ", "OK" if fails == 0 else "FAIL (%d)" % fails)
 	return 0 if fails == 0 else 1
+
+func near0() -> Vector3: return Vector3(3, 4, -4)

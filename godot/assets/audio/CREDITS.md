@@ -40,17 +40,37 @@ All were mixed to mono, high-passed (110 Hz on the windy zoo recording), peak-no
 
 The remaining small effects (breathing, sniffing, the chain, clanks, the mall room tone) are still synthesized in `src/audio.js`.
 
-## Music (`audio/music/*.mp3`)
+## Music (`music/*.mp3`)
 
-All by **Kevin MacLeod** (incompetech.com), licensed under **Creative Commons: By Attribution 4.0** (http://creativecommons.org/licenses/by/4.0/). Re-encoded to 128 kbps.
+Composed for this game with **ElevenLabs Music** (`music_v2_5`), generated once on 2026-11-16 with the project's ElevenLabs account (Creator plan, which includes a commercial license). No attribution is required; credited here anyway. The prompts are in `tools/elevenlabs/music.json` and the processing in `tools/elevenlabs/post.py`: the four in-game layers were made to loop seamlessly (the last 4 s crossfaded into the start) and matched to the loudness of the tracks they replaced.
 
-| File | Track | Use in game |
-| --- | --- | --- |
-| dread.mp3 | "Lost Frontier" | exploring in the dark |
-| tension.mp3 | "Unseen Horrors" | the lion is close or stalking |
-| stalk.mp3 | "Malicious", from 0:56 to the end, looped | the lion is loose and on your floor, within earshot |
-| chase.mp3 | "Volatile Reaction" | the lion is charging |
-| sting.mp3 | "Hush" (the hit at 1:34) | the lion spots you |
+| File | Use in game |
+| --- | --- |
+| dread.mp3 | exploring in the dark |
+| tension.mp3 | the lion is close or stalking |
+| stalk.mp3 | the lion is loose and on your floor, within earshot |
+| chase.mp3 | the lion is charging |
+| sting.mp3 | the lion spots you |
+| sting_good.mp3 | a success (power restored, a puzzle solved) |
+| title.mp3 | the title screen (loops) |
+| win.mp3 | the helicopter rescue |
+| death.mp3 | caught |
+
+The browser version (`/audio/music`) still uses Kevin MacLeod's tracks (incompetech.com, CC BY 4.0): "Lost Frontier", "Unseen Horrors", "Malicious", "Volatile Reaction" and "Hush".
+
+## Voices (`voice/*`)
+
+Spoken with **ElevenLabs** text to speech (`eleven_v4`), generated once on 2026-11-16 (Creator plan, commercial license). The lines and voices are in `tools/elevenlabs/voice_lines.py`, which also writes `voice/lines.json`, the index the game uses to find the clip for each subtitle.
+
+| Folder | Who | ElevenLabs voice | Processing |
+| --- | --- | --- | --- |
+| you | the player, whispering | Chris | loudness-normalized |
+| radio | the emergency dispatcher; the helicopter crew | Bella; Roger | radio band-pass, compression, soft clipping |
+| pa | the mall's automated announcements (PA console) | Matilda | ceiling-speaker EQ; the hall echo comes from the game's reverb |
+
+## AI lion growls (`lion/ai_growl_*.mp3`)
+
+`ai_growl_hunt` and `ai_growl_long` are ElevenLabs sound effects (2026-11-16, commercial license). They were the two out of 16 generated lion sounds that passed a listening test; they join the real recordings in the hunting growl pools. Every other lion sound is a real recording (above).
 
 ## Footsteps (`audio/steps/*`)
 

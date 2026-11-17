@@ -20,8 +20,9 @@ const LION := {
 	"grunts": ["grunts", "grunts2"],
 	"roar": [["roar3", "roar4", "roar8", "roar9"], ["roar3", "roar4", "roar6", "roar7", "roar8"], ["roar5", "roar1", "roar2", "roar6", "roar7"]],
 	"snarl": [["snarl2", "snarl3", "snarl6"], ["snarl2", "snarl3", "snarl5", "snarl6", "snarl7"], ["snarl4", "snarl1", "roar5", "snarl5", "growl1", "moan7"]],
-	"growl": [["moan3", "moan4", "moan5", "moan6", "growl5", "growl7", "growl8"], ["growl2", "growl3", "growl4", "growl6", "growl9", "growl10", "snarl6"], ["snarl4", "snarl1", "growl1", "snarl5", "snarl7", "moan7"]],
-	"growlLong": [["moan1", "moan2", "growl5", "growl7", "growl8"], ["growl3", "growl6", "growl9", "growl10", "snarl6", "snarl7"], ["snarl7", "growl1", "snarl6", "moan7"]],
+	# ai_growl_*: ElevenLabs sound effects that passed the audition by ear (hunting mood only)
+	"growl": [["moan3", "moan4", "moan5", "moan6", "growl5", "growl7", "growl8"], ["growl2", "growl3", "growl4", "growl6", "growl9", "growl10", "snarl6", "ai_growl_hunt"], ["snarl4", "snarl1", "growl1", "snarl5", "snarl7", "moan7"]],
+	"growlLong": [["moan1", "moan2", "growl5", "growl7", "growl8"], ["growl3", "growl6", "growl9", "growl10", "snarl6", "snarl7", "ai_growl_long", "ai_growl_hunt"], ["snarl7", "growl1", "snarl6", "moan7"]],
 	"huff": ["huff1", "huff2", "huff3"],
 }
 ## per mood: playback rate range (lower = deeper and lazier), gain, and the room (boom = echo;
@@ -153,6 +154,7 @@ func _buses() -> void:
 	rev.dry = 0.0; rev.wet = 1.0
 	AudioServer.add_bus_effect(r, rev)
 	_bus("Sfx", "Fx")
+	_bus("Voice", "Fx")
 	var s := _bus("StepsLP", "Fx") # crouching footsteps: lowpass 2200
 	AudioServer.add_bus_effect(s, _lp(2200, 0.7))
 	var sw := _bus("StepsLPWet", "Reverb")
@@ -608,6 +610,76 @@ func ding(pos) -> void:
 func chime(pos) -> void: # PA announcement chime + garbled voice
 	if not ctx: return
 	_syn("chime", pos, 1.0, 1.0, 0.02)
+
+# ---------- spoken lines (ElevenLabs, generated once by tools/elevenlabs, see CREDITS.md)
+## The clips are found by the subtitle text: assets/audio/voice/lines.json maps the normalized
+## subtitle (voiceKey) to a clip, so hud.say() calls need no ids.
+const VOICE_DIR := "res://assets/audio/voice/"
+const VOICE_GAIN := {"you": 1.0, "radio": 0.9}
+var voiceIndex := {} # {lines: {key: clip}, patterns: [{re, clip}], pa: [clip]}
+var _voicePats: Array = [] # [[RegEx, clip]]
+var _speech: Voice = null
+var _lastPa := -1
+
+static func voiceKey(text: String) -> String:
+	var tags := RegEx.create_from_string("<[^>]*>")
+	var other := RegEx.create_from_string("[^a-z0-9]+")
+	return other.sub(tags.sub(text, "", true).to_lower(), " ", true).strip_edges()
+
+func _loadVoiceIndex() -> void:
+	if voiceIndex.size(): return
+	var f := FileAccess.open(VOICE_DIR + "lines.json", FileAccess.READ)
+	if f == null: return
+	var d = JSON.parse_string(f.get_as_text())
+	if not d is Dictionary: return
+	voiceIndex = d
+	_voicePats = []
+	for p in d.get("patterns", []): _voicePats.append([RegEx.create_from_string(p.re), p.clip])
+
+## the clip path for a subtitle, or "" when the line isn't voiced
+func voiceClip(text: String) -> String:
+	_loadVoiceIndex()
+	var k := voiceKey(text)
+	var clip: String = voiceIndex.get("lines", {}).get(k, "")
+	if clip == "":
+		for p in _voicePats:
+			if (p[0] as RegEx).search(k): clip = p[1]; break
+	return (VOICE_DIR + clip + ".mp3") if clip != "" else ""
+
+## Speak a subtitle line (who = "you" or "radio"); cuts off the previous line. Returns the clip
+## length in seconds, or 0 when there is no clip (the subtitle then keeps its own timing).
+func speak(who: String, text: String) -> float:
+	stopSpeech()
+	if not ctx or not VOICE_GAIN.has(who): return 0.0
+	var path := voiceClip(text)
+	if path == "" or not ResourceLoader.exists(path): return 0.0
+	var s: AudioStream = load(path)
+	if s == null: return 0.0
+	# in your head (dry, non-positional); the radio gets a touch of the room around you
+	_speech = _route(s, null, VOICE_GAIN[who], 0.12 if who == "radio" else 0.0, 0.0, 1.0, "Voice")
+	return s.get_length()
+
+func stopSpeech() -> void:
+	if _speech and not _speech.dead:
+		_speech.fadeT = currentTime; _speech.endT = currentTime + 0.12
+	_speech = null
+
+## PA console: the chime, then a recorded announcement from the ceiling speakers of that floor
+## (positional, with a big hall send). Returns the announcement length.
+func paAnnounce(pos) -> float:
+	chime(pos)
+	if not ctx: return 0.0
+	_loadVoiceIndex()
+	var list: Array = voiceIndex.get("pa", [])
+	if list.is_empty(): return 0.0
+	var i := randi() % list.size()
+	if list.size() > 1 and i == _lastPa: i = (i + 1) % list.size()
+	_lastPa = i
+	var s = load(VOICE_DIR + list[i] + ".mp3")
+	if s == null: return 0.0
+	var v := _route(s, pos, 1.6, 1.0, 1.4, 1.0, "Voice")
+	v.ref = 8.0; v.roll = 0.8 # ceiling speakers all along the floor: carries far
+	return 1.4 + s.get_length()
 
 func hum(pos, dur := 3.0) -> void: # elevator motor
 	if not ctx or not synthReady: return

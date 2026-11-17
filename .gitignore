@@ -1,3 +1,5 @@
 godot/.godot/
 .DS_Store
 *.tmp
+tools/elevenlabs/audition/
+tools/elevenlabs/raw/

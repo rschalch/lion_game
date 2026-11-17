@@ -1,0 +1,22 @@
+{
+ "out_dir": "tools/elevenlabs/audition/lion",
+ "defaults": {"sfx": {"prompt_influence": 0.7}},
+ "items": [
+  {"id": "bout_calm", "kind": "sfx", "duration": 12, "text": "Real adult male African lion territorial roaring bout: a series of deep, powerful roars that build and then trail off into low grunts, heard from far away and echoing in a huge empty indoor hall. No music."},
+  {"id": "grunts", "kind": "sfx", "duration": 8, "text": "Real male lion making a series of deep rhythmic grunts after roaring, slowly fading out, close and dry. No music."},
+  {"id": "roar_calm", "kind": "sfx", "duration": 4, "text": "Single deep resonant roar of a real adult male lion, calm and territorial, medium distance in a large reverberant room. No music."},
+  {"id": "roar_hunt", "kind": "sfx", "duration": 4, "text": "Real male lion's angry, aggressive roar at close range, startled and hostile, dry, no echo. No music."},
+  {"id": "roar_rage", "kind": "sfx", "duration": 4, "text": "Real male lion attacking: a furious, raspy, snarling roar right in your face, extremely close, dry, terrifying. No music."},
+  {"id": "snarl_hunt", "kind": "sfx", "duration": 3, "text": "Real lion's threatening snarl with bared teeth, close range, dry, hostile. No music."},
+  {"id": "snarl_rage", "kind": "sfx", "duration": 3, "text": "Real lion's vicious, harsh, spitting snarl just before it lunges, very close, dry. No music."},
+  {"id": "growl_calm", "kind": "sfx", "duration": 5, "text": "Real male lion's low, rumbling, moaning growl, relaxed but huge, nearby in a dark empty building. No music."},
+  {"id": "growl_hunt", "kind": "sfx", "duration": 5, "text": "Real lion's deep menacing growl while stalking prey, close, dry, rising in intensity. No music."},
+  {"id": "growl_long", "kind": "sfx", "duration": 8, "text": "Real lion's long, continuous low rumbling growl that rises and falls, close and dry. No music."},
+  {"id": "huff", "kind": "sfx", "duration": 2, "text": "Real lion's rasping, breathy huff while charging, heavy fast exhale through the mouth, close. No music."},
+  {"id": "sniff", "kind": "sfx", "duration": 2, "text": "A large lion sniffing the floor, a few quick loud nasal inhales, close. No music."},
+  {"id": "pant", "kind": "sfx", "duration": 3, "text": "Big cat panting heavily after running, deep rhythmic breaths, close. No music."},
+  {"id": "feeding", "kind": "sfx", "duration": 6, "text": "A lion tearing and eating raw meat: wet ripping, crunching, chewing and low growls, close. No music."},
+  {"id": "scratch", "kind": "sfx", "duration": 3, "text": "Heavy lion claws scraping and raking across a metal roll-down shutter. No music."},
+  {"id": "chain", "kind": "sfx", "duration": 1.5, "text": "A short piece of broken heavy chain hanging from an animal's collar, clinking as it walks. No music."}
+ ]
+}

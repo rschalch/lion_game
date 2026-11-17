@@ -1,0 +1,1097 @@
+{
+ "out_dir": "tools/elevenlabs/raw/voice",
+ "defaults": {
+  "tts": {
+   "model": "eleven_v4"
+  }
+ },
+ "items": [
+  {
+   "id": "you/seen_1",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers, panicked] It saw me. It knows I'm here."
+  },
+  {
+   "id": "you/seen_2",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers] Break line of sight. Crouch. Stay out of the light."
+  },
+  {
+   "id": "you/eating_1",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers] That sound... tearing. Wet. It's eating."
+  },
+  {
+   "id": "you/eating_2",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers] Whatever it found, it's busy with it. Now's my chance to slip past."
+  },
+  {
+   "id": "you/glass",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers] These door glasses are too thick to break."
+  },
+  {
+   "id": "you/fuse_first",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers] A breaker fuse... This could get the power back. The breakers must be in Operations."
+  },
+  {
+   "id": "you/battery",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers] A fresh one. Full charge. Bright."
+  },
+  {
+   "id": "you/map",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers] Evacuation plan. Every floor, every exit. Finally I know where I am."
+  },
+  {
+   "id": "you/meat_1",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers] Raw meat. Still cold."
+  },
+  {
+   "id": "you/meat_2",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers] If that thing is as hungry as it sounds, it would follow this smell anywhere. Throw it, then go the other way."
+  },
+  {
+   "id": "you/locked_1",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers] Locked down. Steel shutters, all the way."
+  },
+  {
+   "id": "you/locked_2",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers] There's an operations room on Level 2. Security, power... a phone, maybe."
+  },
+  {
+   "id": "you/locked_3",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers] I don't know this place at night. There's usually an evacuation plan by the main doors."
+  },
+  {
+   "id": "you/roof_1",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers] Fresh air. City lights everywhere... and no one can hear me."
+  },
+  {
+   "id": "you/roof_2",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers] The helipad is at the east end. Lights, beacon, flare."
+  },
+  {
+   "id": "you/fuses_all_1",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers] All three in. Still dark."
+  },
+  {
+   "id": "you/fuses_all_2",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers] The breakers have tripped all over the board. I have to reset them."
+  },
+  {
+   "id": "you/fuses_1",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers] One of three. Need two more."
+  },
+  {
+   "id": "you/fuses_2",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers] Two of three. Need one more."
+  },
+  {
+   "id": "you/power_1",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers, relieved] Power's back! The console is fully online."
+  },
+  {
+   "id": "you/power_2",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers] ...and that roar. It heard the generators kick in. It's angry now."
+  },
+  {
+   "id": "you/door_open",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers] Green light. The bolt slides back."
+  },
+  {
+   "id": "you/radio_call",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers urgently, scared] I'm trapped inside the Halvorsen Galleria. Everything's locked. There's a lion loose in here. A real lion."
+  },
+  {
+   "id": "you/safe_1",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers] Cash bags, a logbook... and a keycard. Roof access."
+  },
+  {
+   "id": "you/safe_2",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers] The hatch is at the top of the service ladder, Level 6, east wing."
+  },
+  {
+   "id": "you/pump_1",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers] The pump's running. Pressure's up."
+  },
+  {
+   "id": "you/pump_2",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers] Now the lock."
+  },
+  {
+   "id": "you/pump_3",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers] Up the ladder."
+  },
+  {
+   "id": "you/hatch_1",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers] Hydraulics hiss. The hatch swings open."
+  },
+  {
+   "id": "you/hatch_2",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers] The roof. Go."
+  },
+  {
+   "id": "you/pad_lights",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers] The pad lights come up. He'll see the roof now."
+  },
+  {
+   "id": "you/beacon_next_5",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers] The beacon next. Channel 5."
+  },
+  {
+   "id": "you/beacon_next_6",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers] The beacon next. Channel 6."
+  },
+  {
+   "id": "you/beacon_next_7",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers] The beacon next. Channel 7."
+  },
+  {
+   "id": "you/beacon_next_9",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers] The beacon next. Channel 9."
+  },
+  {
+   "id": "you/beacon_next_10",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers] The beacon next. Channel 10."
+  },
+  {
+   "id": "you/beacon_next_11",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers] The beacon next. Channel 11."
+  },
+  {
+   "id": "you/beacon_next_12",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers] The beacon next. Channel 12."
+  },
+  {
+   "id": "you/beacon_next_13",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers] The beacon next. Channel 13."
+  },
+  {
+   "id": "you/beacon_next_14",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers] The beacon next. Channel 14."
+  },
+  {
+   "id": "you/flares_1",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers] Flares. Real ones."
+  },
+  {
+   "id": "you/flares_2",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers] Onto the pad, and light it."
+  },
+  {
+   "id": "you/alarm",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers, panicked] No, no, no... that alarm. It heard that."
+  },
+  {
+   "id": "you/climb_1",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers] Scratching... on the outside wall. It's climbing."
+  },
+  {
+   "id": "you/climb_2",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers, terrified] Lions can climb. Of course lions can climb."
+  },
+  {
+   "id": "you/out_1",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[panicked whisper] The door... it's out. It's OUT."
+  },
+  {
+   "id": "you/out_2",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers] Don't run. Don't run. Get out of its sight. Now."
+  },
+  {
+   "id": "you/crash_1",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers] That crash... metal on stone. The cage."
+  },
+  {
+   "id": "you/crash_2",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers, terrified] Oh God. It's out. It's loose in here with me."
+  },
+  {
+   "id": "you/lunge_1",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers, shaken] Jesus... it went for me. Right through the bars."
+  },
+  {
+   "id": "you/lunge_2",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers] That door rattled. It won't hold forever. Get away from it."
+  },
+  {
+   "id": "you/cage_1",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers] Wild Nights... there's a lion in there. A real one."
+  },
+  {
+   "id": "you/cage_2",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers] Look at its ribs. It's starving. And it's staring right at me."
+  },
+  {
+   "id": "you/cage_3",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers] That cage door is barely hanging on its latch. I need to get far away from here."
+  },
+  {
+   "id": "you/roar_1",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers] ...What was that?"
+  },
+  {
+   "id": "you/roar_2",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers] Thunder? No. That came from inside the building. The atrium."
+  },
+  {
+   "id": "you/roar_3",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers] Again. That's an animal. Something big."
+  },
+  {
+   "id": "you/roar_4",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers] There was a show in the atrium tonight... animals."
+  },
+  {
+   "id": "you/retry_late",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers] Again. Slower this time. Use the dark."
+  },
+  {
+   "id": "you/retry",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers] Not like that. Think. Stay hidden."
+  },
+  {
+   "id": "you/loaded",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers] Where was I... Right. Keep quiet."
+  },
+  {
+   "id": "you/wake_1",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[groggy, quiet] ...How long was I out?"
+  },
+  {
+   "id": "you/wake_2",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[uneasy, calling out softly] The lights are off. Everything's closed. Hello? Anybody?"
+  },
+  {
+   "id": "you/doors_sealed",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers] The main doors would have been sealed anyway. Operations, Level 2... that's where the controls are."
+  },
+  {
+   "id": "you/breaker_1",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers] Main breaker's blown. Three fuse slots, all burnt out."
+  },
+  {
+   "id": "you/breaker_floors_B1_G_1",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers] Maintenance log: spare fuse kits, left in open stores on floors B1, G and one."
+  },
+  {
+   "id": "you/breaker_floors_B1_G_3",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers] Maintenance log: spare fuse kits, left in open stores on floors B1, G and three."
+  },
+  {
+   "id": "you/breaker_floors_B1_G_4",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers] Maintenance log: spare fuse kits, left in open stores on floors B1, G and four."
+  },
+  {
+   "id": "you/breaker_floors_B1_G_5",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers] Maintenance log: spare fuse kits, left in open stores on floors B1, G and five."
+  },
+  {
+   "id": "you/breaker_floors_B1_G_6",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers] Maintenance log: spare fuse kits, left in open stores on floors B1, G and six."
+  },
+  {
+   "id": "you/breaker_floors_B1_1_3",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers] Maintenance log: spare fuse kits, left in open stores on floors B1, one and three."
+  },
+  {
+   "id": "you/breaker_floors_B1_1_4",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers] Maintenance log: spare fuse kits, left in open stores on floors B1, one and four."
+  },
+  {
+   "id": "you/breaker_floors_B1_1_5",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers] Maintenance log: spare fuse kits, left in open stores on floors B1, one and five."
+  },
+  {
+   "id": "you/breaker_floors_B1_1_6",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers] Maintenance log: spare fuse kits, left in open stores on floors B1, one and six."
+  },
+  {
+   "id": "you/breaker_floors_B1_3_4",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers] Maintenance log: spare fuse kits, left in open stores on floors B1, three and four."
+  },
+  {
+   "id": "you/breaker_floors_B1_3_5",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers] Maintenance log: spare fuse kits, left in open stores on floors B1, three and five."
+  },
+  {
+   "id": "you/breaker_floors_B1_3_6",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers] Maintenance log: spare fuse kits, left in open stores on floors B1, three and six."
+  },
+  {
+   "id": "you/breaker_floors_B1_4_5",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers] Maintenance log: spare fuse kits, left in open stores on floors B1, four and five."
+  },
+  {
+   "id": "you/breaker_floors_B1_4_6",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers] Maintenance log: spare fuse kits, left in open stores on floors B1, four and six."
+  },
+  {
+   "id": "you/breaker_floors_B1_5_6",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers] Maintenance log: spare fuse kits, left in open stores on floors B1, five and six."
+  },
+  {
+   "id": "you/breaker_floors_G_1_3",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers] Maintenance log: spare fuse kits, left in open stores on floors G, one and three."
+  },
+  {
+   "id": "you/breaker_floors_G_1_4",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers] Maintenance log: spare fuse kits, left in open stores on floors G, one and four."
+  },
+  {
+   "id": "you/breaker_floors_G_1_5",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers] Maintenance log: spare fuse kits, left in open stores on floors G, one and five."
+  },
+  {
+   "id": "you/breaker_floors_G_1_6",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers] Maintenance log: spare fuse kits, left in open stores on floors G, one and six."
+  },
+  {
+   "id": "you/breaker_floors_G_3_4",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers] Maintenance log: spare fuse kits, left in open stores on floors G, three and four."
+  },
+  {
+   "id": "you/breaker_floors_G_3_5",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers] Maintenance log: spare fuse kits, left in open stores on floors G, three and five."
+  },
+  {
+   "id": "you/breaker_floors_G_3_6",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers] Maintenance log: spare fuse kits, left in open stores on floors G, three and six."
+  },
+  {
+   "id": "you/breaker_floors_G_4_5",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers] Maintenance log: spare fuse kits, left in open stores on floors G, four and five."
+  },
+  {
+   "id": "you/breaker_floors_G_4_6",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers] Maintenance log: spare fuse kits, left in open stores on floors G, four and six."
+  },
+  {
+   "id": "you/breaker_floors_G_5_6",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers] Maintenance log: spare fuse kits, left in open stores on floors G, five and six."
+  },
+  {
+   "id": "you/breaker_floors_1_3_4",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers] Maintenance log: spare fuse kits, left in open stores on floors one, three and four."
+  },
+  {
+   "id": "you/breaker_floors_1_3_5",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers] Maintenance log: spare fuse kits, left in open stores on floors one, three and five."
+  },
+  {
+   "id": "you/breaker_floors_1_3_6",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers] Maintenance log: spare fuse kits, left in open stores on floors one, three and six."
+  },
+  {
+   "id": "you/breaker_floors_1_4_5",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers] Maintenance log: spare fuse kits, left in open stores on floors one, four and five."
+  },
+  {
+   "id": "you/breaker_floors_1_4_6",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers] Maintenance log: spare fuse kits, left in open stores on floors one, four and six."
+  },
+  {
+   "id": "you/breaker_floors_1_5_6",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers] Maintenance log: spare fuse kits, left in open stores on floors one, five and six."
+  },
+  {
+   "id": "you/breaker_floors_3_4_5",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers] Maintenance log: spare fuse kits, left in open stores on floors three, four and five."
+  },
+  {
+   "id": "you/breaker_floors_3_4_6",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers] Maintenance log: spare fuse kits, left in open stores on floors three, four and six."
+  },
+  {
+   "id": "you/breaker_floors_3_5_6",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers] Maintenance log: spare fuse kits, left in open stores on floors three, five and six."
+  },
+  {
+   "id": "you/breaker_floors_4_5_6",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers] Maintenance log: spare fuse kits, left in open stores on floors four, five and six."
+  },
+  {
+   "id": "you/breaker_3",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers] The console still has cameras and the PA on battery. That could help."
+  },
+  {
+   "id": "you/out_street_1",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers] Outside. Air. Streetlights."
+  },
+  {
+   "id": "you/out_street_2",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers] And nobody. Not a car moving, not a single person. Where did everyone go?"
+  },
+  {
+   "id": "you/barricade_1",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers] Police barricades across every street. Lights going, nobody behind them."
+  },
+  {
+   "id": "you/barricade_2",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers] They've sealed off the whole district... because of it. I'm not walking out of here."
+  },
+  {
+   "id": "you/barricade_3",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers] The helicopter. The roof. That's the only way out."
+  },
+  {
+   "id": "you/barricade_4",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers] I need help from outside. The operations room on Level 2... security has a radio."
+  },
+  {
+   "id": "you/rotors",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[breathless, excited whisper] I hear it! Rotors!"
+  },
+  {
+   "id": "you/searchlight",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[breathless whisper] The searchlight... it's backing off!"
+  },
+  {
+   "id": "you/note_piece",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers] That's the guard's handwriting. A piece of the safe combination."
+  },
+  {
+   "id": "you/note_all",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers] That's all three pieces. Back to the safe in Operations."
+  },
+  {
+   "id": "you/hatch_fault",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers] The panel says hydraulic fault. Even unlocked, the hatch rams have no pressure. The pump panel is right there."
+  },
+  {
+   "id": "you/card_reader",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers] A card reader. It wants a security keycard... security keeps those locked up in Operations."
+  },
+  {
+   "id": "you/pad_dead",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers] Dead. It's on the same circuit as the pad lights. The junction box first."
+  },
+  {
+   "id": "you/plaque_hint",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers] Opening day. Someone might use that for a code."
+  },
+  {
+   "id": "you/poster_name_rajah",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers] Rajah. So that's its name."
+  },
+  {
+   "id": "you/poster_lion_rajah",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers] Rajah... a lion. Here, tonight."
+  },
+  {
+   "id": "you/poster_pass_rajah",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers] Tonight's headliner. That's the console password... Rajah."
+  },
+  {
+   "id": "you/poster_name_tambo",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers] Tambo. So that's its name."
+  },
+  {
+   "id": "you/poster_lion_tambo",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers] Tambo... a lion. Here, tonight."
+  },
+  {
+   "id": "you/poster_pass_tambo",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers] Tonight's headliner. That's the console password... Tambo."
+  },
+  {
+   "id": "you/poster_name_akili",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers] Akili. So that's its name."
+  },
+  {
+   "id": "you/poster_lion_akili",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers] Akili... a lion. Here, tonight."
+  },
+  {
+   "id": "you/poster_pass_akili",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers] Tonight's headliner. That's the console password... Akili."
+  },
+  {
+   "id": "you/poster_name_kibwe",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers] Kibwe. So that's its name."
+  },
+  {
+   "id": "you/poster_lion_kibwe",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers] Kibwe... a lion. Here, tonight."
+  },
+  {
+   "id": "you/poster_pass_kibwe",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers] Tonight's headliner. That's the console password... Kibwe."
+  },
+  {
+   "id": "you/poster_name_zuria",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers] Zuria. So that's its name."
+  },
+  {
+   "id": "you/poster_lion_zuria",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers] Zuria... a lion. Here, tonight."
+  },
+  {
+   "id": "you/poster_pass_zuria",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers] Tonight's headliner. That's the console password... Zuria."
+  },
+  {
+   "id": "you/poster_name_bahati",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers] Bahati. So that's its name."
+  },
+  {
+   "id": "you/poster_lion_bahati",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers] Bahati... a lion. Here, tonight."
+  },
+  {
+   "id": "you/poster_pass_bahati",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers] Tonight's headliner. That's the console password... Bahati."
+  },
+  {
+   "id": "you/poster_name_jabari",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers] Jabari. So that's its name."
+  },
+  {
+   "id": "you/poster_lion_jabari",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers] Jabari... a lion. Here, tonight."
+  },
+  {
+   "id": "you/poster_pass_jabari",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers] Tonight's headliner. That's the console password... Jabari."
+  },
+  {
+   "id": "you/poster_name_sefu",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers] Sefu. So that's its name."
+  },
+  {
+   "id": "you/poster_lion_sefu",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers] Sefu... a lion. Here, tonight."
+  },
+  {
+   "id": "you/poster_pass_sefu",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers] Tonight's headliner. That's the console password... Sefu."
+  },
+  {
+   "id": "you/winded_1",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[out of breath, gasping] Can't... breathe..."
+  },
+  {
+   "id": "you/winded_2",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[out of breath, gasping] My legs... come on..."
+  },
+  {
+   "id": "you/winded_3",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[out of breath, gasping] Need... a second..."
+  },
+  {
+   "id": "you/winded_4",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[out of breath, gasping] Keep moving... keep moving..."
+  },
+  {
+   "id": "you/winded_5",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[out of breath, gasping] Too slow... it's faster than me..."
+  },
+  {
+   "id": "you/door_code",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers] The day we opened, D D, M M... that's the Ops door code."
+  },
+  {
+   "id": "radio/r_goahead",
+   "kind": "tts",
+   "voice": "hpp4J3VqNfWAUOO0d1Us",
+   "text": "Emergency services, go ahead."
+  },
+  {
+   "id": "radio/r_copy",
+   "kind": "tts",
+   "voice": "hpp4J3VqNfWAUOO0d1Us",
+   "text": "...Copy. We had a report from the show organizers. Ground units can't get through the lockdown shutters."
+  },
+  {
+   "id": "radio/r_heli",
+   "kind": "tts",
+   "voice": "hpp4J3VqNfWAUOO0d1Us",
+   "text": "We're sending a helicopter, but the pilot won't put down on a dark roof."
+  },
+  {
+   "id": "radio/r_pad_5",
+   "kind": "tts",
+   "voice": "hpp4J3VqNfWAUOO0d1Us",
+   "text": "Get the helipad lights on and set the landing beacon to channel 5. Then fire a flare so he can see you."
+  },
+  {
+   "id": "radio/r_pad_6",
+   "kind": "tts",
+   "voice": "hpp4J3VqNfWAUOO0d1Us",
+   "text": "Get the helipad lights on and set the landing beacon to channel 6. Then fire a flare so he can see you."
+  },
+  {
+   "id": "radio/r_pad_7",
+   "kind": "tts",
+   "voice": "hpp4J3VqNfWAUOO0d1Us",
+   "text": "Get the helipad lights on and set the landing beacon to channel 7. Then fire a flare so he can see you."
+  },
+  {
+   "id": "radio/r_pad_9",
+   "kind": "tts",
+   "voice": "hpp4J3VqNfWAUOO0d1Us",
+   "text": "Get the helipad lights on and set the landing beacon to channel 9. Then fire a flare so he can see you."
+  },
+  {
+   "id": "radio/r_pad_10",
+   "kind": "tts",
+   "voice": "hpp4J3VqNfWAUOO0d1Us",
+   "text": "Get the helipad lights on and set the landing beacon to channel 10. Then fire a flare so he can see you."
+  },
+  {
+   "id": "radio/r_pad_11",
+   "kind": "tts",
+   "voice": "hpp4J3VqNfWAUOO0d1Us",
+   "text": "Get the helipad lights on and set the landing beacon to channel 11. Then fire a flare so he can see you."
+  },
+  {
+   "id": "radio/r_pad_12",
+   "kind": "tts",
+   "voice": "hpp4J3VqNfWAUOO0d1Us",
+   "text": "Get the helipad lights on and set the landing beacon to channel 12. Then fire a flare so he can see you."
+  },
+  {
+   "id": "radio/r_pad_13",
+   "kind": "tts",
+   "voice": "hpp4J3VqNfWAUOO0d1Us",
+   "text": "Get the helipad lights on and set the landing beacon to channel 13. Then fire a flare so he can see you."
+  },
+  {
+   "id": "radio/r_pad_14",
+   "kind": "tts",
+   "voice": "hpp4J3VqNfWAUOO0d1Us",
+   "text": "Get the helipad lights on and set the landing beacon to channel 14. Then fire a flare so he can see you."
+  },
+  {
+   "id": "radio/r_hatch",
+   "kind": "tts",
+   "voice": "hpp4J3VqNfWAUOO0d1Us",
+   "text": "Your roof hatch is hydraulic, with a keycard lock. Security keeps the keycards in the safe in that room."
+  },
+  {
+   "id": "radio/r_move",
+   "kind": "tts",
+   "voice": "hpp4J3VqNfWAUOO0d1Us",
+   "text": "[serious] And keep moving. Do not let it corner you."
+  },
+  {
+   "id": "radio/r_beacon_5",
+   "kind": "tts",
+   "voice": "hpp4J3VqNfWAUOO0d1Us",
+   "text": "Beacon received, channel 5. We're inbound."
+  },
+  {
+   "id": "radio/r_beacon_6",
+   "kind": "tts",
+   "voice": "hpp4J3VqNfWAUOO0d1Us",
+   "text": "Beacon received, channel 6. We're inbound."
+  },
+  {
+   "id": "radio/r_beacon_7",
+   "kind": "tts",
+   "voice": "hpp4J3VqNfWAUOO0d1Us",
+   "text": "Beacon received, channel 7. We're inbound."
+  },
+  {
+   "id": "radio/r_beacon_9",
+   "kind": "tts",
+   "voice": "hpp4J3VqNfWAUOO0d1Us",
+   "text": "Beacon received, channel 9. We're inbound."
+  },
+  {
+   "id": "radio/r_beacon_10",
+   "kind": "tts",
+   "voice": "hpp4J3VqNfWAUOO0d1Us",
+   "text": "Beacon received, channel 10. We're inbound."
+  },
+  {
+   "id": "radio/r_beacon_11",
+   "kind": "tts",
+   "voice": "hpp4J3VqNfWAUOO0d1Us",
+   "text": "Beacon received, channel 11. We're inbound."
+  },
+  {
+   "id": "radio/r_beacon_12",
+   "kind": "tts",
+   "voice": "hpp4J3VqNfWAUOO0d1Us",
+   "text": "Beacon received, channel 12. We're inbound."
+  },
+  {
+   "id": "radio/r_beacon_13",
+   "kind": "tts",
+   "voice": "hpp4J3VqNfWAUOO0d1Us",
+   "text": "Beacon received, channel 13. We're inbound."
+  },
+  {
+   "id": "radio/r_beacon_14",
+   "kind": "tts",
+   "voice": "hpp4J3VqNfWAUOO0d1Us",
+   "text": "Beacon received, channel 14. We're inbound."
+  },
+  {
+   "id": "radio/r_flare",
+   "kind": "tts",
+   "voice": "hpp4J3VqNfWAUOO0d1Us",
+   "text": "Fire the flare when you're on the pad. The flares are in the red locker."
+  },
+  {
+   "id": "radio/r_seeflare",
+   "kind": "tts",
+   "voice": "hpp4J3VqNfWAUOO0d1Us",
+   "text": "[urgent] We see your flare! ETA a minute and a half. Hold on."
+  },
+  {
+   "id": "radio/r_gotyou",
+   "kind": "tts",
+   "voice": "CwhRBWXzGAHq8TQ4Fs17",
+   "text": "[shouting over rotor noise] We've got you. Hold on!"
+  },
+  {
+   "id": "radio/r_down",
+   "kind": "tts",
+   "voice": "CwhRBWXzGAHq8TQ4Fs17",
+   "text": "[shouting over rotor noise] We're down! Get on the pad, NOW!"
+  },
+  {
+   "id": "pa/pa_closed",
+   "kind": "tts",
+   "voice": "XrExE9yKIg1WjnnlVkGX",
+   "settings": {
+    "stability": 1.0,
+    "similarity_boost": 0.8,
+    "style": 0.0
+   },
+   "text": "[flat, emotionless, prerecorded automated announcement] Attention, shoppers. The Halvorsen Galleria is now closed. Please proceed to the nearest exit. Thank you for shopping with us. Good night."
+  },
+  {
+   "id": "pa/pa_children",
+   "kind": "tts",
+   "voice": "XrExE9yKIg1WjnnlVkGX",
+   "settings": {
+    "stability": 1.0,
+    "similarity_boost": 0.8,
+    "style": 0.0
+   },
+   "text": "[flat, emotionless, prerecorded automated announcement] Attention, please. Lost children may be collected at the information desk on the Ground Floor."
+  },
+  {
+   "id": "pa/pa_bags",
+   "kind": "tts",
+   "voice": "XrExE9yKIg1WjnnlVkGX",
+   "settings": {
+    "stability": 1.0,
+    "similarity_boost": 0.8,
+    "style": 0.0
+   },
+   "text": "[flat, emotionless, prerecorded automated announcement] This is a security announcement. Please do not leave bags or personal items unattended."
+  },
+  {
+   "id": "pa/pa_open",
+   "kind": "tts",
+   "voice": "XrExE9yKIg1WjnnlVkGX",
+   "settings": {
+    "stability": 1.0,
+    "similarity_boost": 0.8,
+    "style": 0.0
+   },
+   "text": "[flat, emotionless, prerecorded automated announcement] The Halvorsen Galleria thanks you for your visit. We open again tomorrow at ten a.m."
+  },
+  {
+   "id": "pa/pa_doors",
+   "kind": "tts",
+   "voice": "XrExE9yKIg1WjnnlVkGX",
+   "settings": {
+    "stability": 1.0,
+    "similarity_boost": 0.8,
+    "style": 0.0
+   },
+   "text": "[flat, emotionless, prerecorded automated announcement] Attention. The doors are now locked. Please remain calm and wait for assistance."
+  }
+ ]
+}

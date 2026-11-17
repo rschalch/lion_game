@@ -31,11 +31,13 @@ const ST_ROOF := 9
 const ST_FLARE := 12
 const ST_SURVIVE := 13
 const ST_PAD := 14
+# gasped when a sprint runs out of stamina (voiced: tools/elevenlabs/voice_lines.py, winded_*)
+const WINDED := ["Can't… breathe…", "My legs… come on…", "Need… a second…", "Keep moving… keep moving…", "Too slow… it's faster than me…"]
 
 const G0 := {
 	"phase": "intro", "time": 0.0, "step": 0, "debug": false,
 	"power": false, "elevatorOn": false, "radioDone": false, "inserted": 0,
-	"camCooldown": 0.0, "paCooldown": 0.0, "camInfo": "", "lionTrackT": 0.0,
+	"camCooldown": 0.0, "paCooldown": 0.0, "windedT": 0.0, "wasWinded": false, "camInfo": "", "lionTrackT": 0.0,
 	"surviveT": 0.0, "checkpoint": {}, "deathT": 0.0, "deaths": 0, "wonT": 0.0,
 	"fuseFloors": [], "ambT": 8.0, "hasMap": false, "pro": {"stage": 0, "t": 0.0, "cage": false, "total": 0.0, "left": 110.0, "lunges": 0, "second": false},
 	"consoleUnlock": false, "heliT": 0.0, "flareT": 0.0, "forceT": 0.0, "strainT": 0.0, "landT": 0.0,
@@ -136,6 +138,7 @@ func _ready() -> void:
 	audio = AudioEngine.new(); add_child(audio)
 	music = Music.new(audio); add_child(music)
 	hud = Hud.new(); add_child(hud)
+	hud.speak = audio.speak; hud.stopSpeech = audio.stopSpeech
 	# player settings (full screen, resolution, graphics, vsync); test runs keep their own window
 	settings = Settings.new(quality); hud.settings = settings; settings.hud = hud
 	if get_tree().current_scene == self:
@@ -169,6 +172,7 @@ func _ready() -> void:
 	hud.onResume = func(): input.lock()
 	hud.onRetry = func(): respawn()
 	hud.onRestart = func(): restartGame()
+	music.theme("title")
 	hud.onSave = func() -> String: return saveGame()
 	hud.onLoad = func(): if not loadGame(): hud.toast("The saved game couldn't be loaded.")
 	# first frame: show the intro behind the overlay
@@ -740,7 +744,7 @@ func consoleAction(act: String) -> void:
 	elif act.begins_with("pa"):
 		var f := int(act.substr(2))
 		G.paCooldown = 35.0
-		audio.chime({"x": 0.0, "y": f * C.H + 4, "z": 6.0})
+		audio.paAnnounce({"x": 0.0, "y": f * C.H + 4, "z": 6.0})
 		later(0.4, func(): emitNoise(f, 0, 6, 90))
 		G.camInfo = "Announcement playing on %s." % C.FLOOR_NAME[f]
 	elif act.begins_with("light"):
@@ -938,6 +942,7 @@ func respawn() -> void:
 	else: lion.reset(far)
 	if G.step >= ST_SURVIVE: later(8.0, func(): if G.step >= ST_SURVIVE: lion.forceHunt(player))
 	hud.showEl("end", false); hud.showEl("hud", true)
+	music.stopTheme()
 	G.phase = "playing"
 	input.lock()
 	hud.say([["you", "Again. Slower this time. Use the dark." if G.deaths > 2 else "Not like that. Think. Stay hidden."]])
@@ -956,6 +961,7 @@ func restartGame() -> void:
 	hud.refreshSaveButtons()
 	gfx.setDanger(0.0)
 	music.setTarget({"dread": 0.0, "tension": 0.0, "stalk": 0.0, "chase": 0.0})
+	music.theme("title")
 	input.unlock()
 	rig.update(player, 0.016)
 
@@ -1040,6 +1046,7 @@ func loadGame() -> bool:
 	for id in ["end", "pause", "intro", "settings"]: hud.showEl(id, false)
 	hud.showEl("hud", true)
 	gfx.setDanger(0.0)
+	music.stopTheme()
 	if fromTitle: audio.init(); music.start()
 	else: audio.resume()
 	G.phase = "playing"
@@ -1103,7 +1110,7 @@ func _applySave(d: Dictionary) -> void:
 
 func win() -> void:
 	G.phase = "won"; G.wonT = 0.0
-	music.setTarget({"dread": 0.3, "tension": 0, "stalk": 0, "chase": 0}); music.stinger("good")
+	music.theme("win")
 	hud.say([["radio", "We've got you. Hold on!", 3]])
 
 # ------------------------------------------------------------------ input bindings
@@ -1118,7 +1125,7 @@ func _onLockChange(locked: bool) -> void:
 	elif (G.phase == "dying" or G.phase == "won") and get_window().has_focus(): input.lock.call_deferred()
 
 func _start() -> void:
-	audio.init(); music.start()
+	audio.init(); music.start(); music.stopTheme()
 	hud.showEl("intro", false); hud.showEl("hud", true)
 	G.phase = "playing"
 	input.lock()
@@ -1229,6 +1236,7 @@ func update(dt: float) -> void:
 		hud.danger(0.6)
 		if G.deathT > 1.9:
 			G.phase = "dead"; input.unlock()
+			music.theme("death")
 			hud.setEnd("CAUGHT", "It found you on <b>%s</b>.<br>Lions hunt by sight and sound — the dark, the quiet and crouching behind cover are your friends." % C.FLOOR_NAME[player.floor], true)
 			hud.showEl("end", true); hud.showEl("hud", false)
 	else:
@@ -1300,14 +1308,23 @@ func update(dt: float) -> void:
 	# you've stood at its cage). Once it's loose, being on its floor within earshot brings in the
 	# stalk cue, rising from 45 m to full at 15 m: it pushes the dread back and silences the tension
 	# layer (gone by 37.5 m), whose brass and percussion would muddy its strings.
+	# While it is loose but far away (or on another floor) the tension layer never drops below 0.4:
+	# it is out there somewhere.
 	var loose: bool = G.pro.stage >= 9
 	var near := 0.0
 	if loose and same and not chase and G.phase != "won": near = clampf((45.0 - lion.dist) / 30.0, 0, 1)
-	var tension := 0.0 if G.phase == "won" or not (loose or G.pro.cage) else clampf(danger * 1.1 + (0.12 if lion.knows else 0.0) + (0.3 if G.step >= ST_SURVIVE else 0.0), 0, 1) * (0.35 if chase else 1.0)
+	var tension := 0.0 if G.phase == "won" or not (loose or G.pro.cage) else clampf(maxf(0.4 if loose else 0.0, danger * 1.1) + (0.12 if lion.knows else 0.0) + (0.3 if G.step >= ST_SURVIVE else 0.0), 0, 1) * (0.35 if chase else 1.0)
 	music.setTarget({"dread": 0.75 * (1.0 - 0.75 * near), "tension": tension * clampf(1.0 - 4.0 * near, 0, 1), "stalk": near, "chase": 1 if (chase and G.phase != "won") else 0})
 	if G.phase != "dying": hud.danger(0.3 + 0.1 * sin(G.time * 12) if chase else danger * 0.14)
 	gfx.setDanger(gfx.danger + ((1.0 if chase else danger) - gfx.danger) * minf(1, dt * 3))
 	if player.stamina < 0.35 and floor(G.time / 0.9) != floor((G.time - dt) / 0.9): audio.breath(0.08 + (0.35 - player.stamina) * 0.5)
+	# running out of breath: a gasped line the moment the sprint gives out (not over another line, and
+	# at most every 25 s so it doesn't nag)
+	G.windedT = maxf(0, G.windedT - dt)
+	if player.exhausted and not G.wasWinded and playing and G.windedT <= 0 and hud.subQueue.is_empty() and hud.subT <= 0.0:
+		G.windedT = 25.0
+		hud.say([["you", WINDED[randi() % WINDED.size()]]])
+	G.wasWinded = player.exhausted
 
 	# outside: the first breath of air, and the police cordon at the edge of the district
 	if playing and player.floor == C.GROUND and C.outdoors(player.pos.x, player.pos.z):
