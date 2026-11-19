@@ -80,6 +80,7 @@ func _solve(msg: String) -> void:
 	get_tree().create_timer(0.9, false).timeout.connect(func(): if cb.is_valid(): cb.call())
 
 func _wrong(msg: String, kind := "") -> void:
+	if _done: return   # solved: the 0.9 s before the panel closes doesn't count against you
 	_setStatus(msg, BAD)
 	if kind != "" and def.has("onWrong"): def.onWrong.call(kind)
 	_wrongs += 1
@@ -174,8 +175,10 @@ func key(e: InputEventKey) -> bool:
 			if k == KEY_BACKSPACE: _ui.entry = _ui.entry.substr(0, maxi(0, _ui.entry.length() - 1)); _keyShow(); return true
 			if k == KEY_ENTER or k == KEY_KP_ENTER: _keyEnter(); return true
 		"wheels":
-			if k >= KEY_A and k <= KEY_Z:
-				_ui.letters[_ui.cur] = k - KEY_A
+			# letters by what the key types, not where it sits: RAJAH on AZERTY is not RQJQH (B39)
+			var lk: int = e.keycode if e.keycode != KEY_NONE else k
+			if lk >= KEY_A and lk <= KEY_Z:
+				_ui.letters[_ui.cur] = lk - KEY_A
 				_ui.cur = mini(_ui.cur + 1, _ui.letters.size() - 1); _wheelsShow(); return true
 			if k == KEY_BACKSPACE or k == KEY_LEFT: _ui.cur = maxi(0, _ui.cur - 1); _wheelsShow(); return true
 			if k == KEY_RIGHT: _ui.cur = mini(_ui.letters.size() - 1, _ui.cur + 1); _wheelsShow(); return true
@@ -427,12 +430,14 @@ func _simonPress(i: int) -> void:
 		_ui.round = 0; _ui.input = 0; _ui.seq = PuzzleLogic.simonSequence(SIMON_ROUNDS[-1])
 		def.data.seq = _ui.seq; def.data.round = 0
 		_wrong("WRONG · ALARM · NEW PATTERN", "alarm")
+		if _hintText: _hintsShow()   # "this round" changed (B32)
 		return
 	_ui.input += 1
 	if _ui.input == n:
 		_ui.round += 1; _ui.input = 0; def.data.round = mini(_ui.round, SIMON_ROUNDS.size() - 1)
 		if _ui.round >= SIMON_ROUNDS.size(): _solve("LOCK RELEASED")
 		else: _setStatus("ROUND %d/3 · PLAY THE NEXT ONE" % (_ui.round + 1), GOOD)
+		if _hintText and not _done: _hintsShow()
 
 func _process(dt: float) -> void:
 	if not visible: return

@@ -31,7 +31,9 @@ const MOOD_RATE := [[0.86, 0.96], [0.95, 1.04], [1.02, 1.10]]
 const MOOD_GAIN := [0.9, 1.0, 1.2]
 const MOOD_ROUTE := [{"ref": 6.0, "roll": 0.9, "boom": 0.35}, {"ref": 6.0, "roll": 1.0, "boom": 0.25}, {"ref": 9.0, "roll": 1.0, "boom": 0.12}]
 const SFX_NAMES := ["impactGlass_heavy", "impactGlass_medium", "impactMetal_heavy", "impactSoft_heavy", "impactSoft_medium", "impactPunch_medium"]
-const STEP_COUNTS := {"tile": 11, "store": 12, "metal": 8, "gravel": 12}
+## footstep sets in assets/audio/steps: tile (walk, run, sneak), store carpet and metal from
+## ElevenLabs (post.py steps), the roof's gravel real recordings
+const STEP_SETS := ["tile", "tile_run", "tile_sneak", "store", "metal", "gravel"]
 const LION_VOICES := 8 # concurrent lion sounds (each has its own filter buses)
 const SR := 22050 # synth render rate
 
@@ -45,6 +47,7 @@ var currentTime := 0.0 # JS ctx.currentTime: advances only while not suspended
 var samples := {} # lion clip name -> AudioStream
 var sfx := {} # name -> Array[AudioStream]
 var steps := {} # set -> Array[AudioStream]
+var ui := {}    # interface sounds (ElevenLabs, assets/audio/ui): hover, select, back, pickup, ...
 var synth := {} # name -> Array[{stream, k, len}] (rendered variants)
 var synthReady := false
 var ambGain: AudioStreamPlayer = null
@@ -193,13 +196,16 @@ func _loadSamples() -> void:
 		for i in 5:
 			var s = load("res://assets/audio/sfx/%s_%d.mp3" % [n, i])
 			if s: sfx[n].append(s)
-	# Real footstep recordings (Red Library / USC Cinema, CC0; metal: OpenGameArt, CC BY 3.0)
+	_loadWeather()
 	steps = {}
-	for k in STEP_COUNTS:
+	for k in STEP_SETS:
 		steps[k] = []
-		for i in STEP_COUNTS[k]:
-			var s = load("res://assets/audio/steps/%s/%d.mp3" % [k, i])
-			if s: steps[k].append(s)
+		var i := 0
+		while ResourceLoader.exists("res://assets/audio/steps/%s/%d.mp3" % [k, i]):
+			steps[k].append(load("res://assets/audio/steps/%s/%d.mp3" % [k, i])); i += 1
+	ui = {}
+	for k in ["hover", "select", "back", "pickup", "objective", "keypad", "success", "fail", "map"]:
+		if ResourceLoader.exists("res://assets/audio/ui/%s.mp3" % k): ui[k] = load("res://assets/audio/ui/%s.mp3" % k)
 
 func _exit_tree() -> void:
 	if _task != -1:
@@ -211,6 +217,15 @@ func _stopAll(n: Node) -> void:
 	for c in n.get_children():
 		if c is AudioStreamPlayer or c is AudioStreamPlayer3D: c.stop()
 		elif c.get_child_count(): _stopAll(c)
+
+## Drops every sound of the run (a restart or a load): roars, growls, the PA, fountains, a line
+## half spoken. suspend() only pauses them, and Start would resume them in the next run (B28).
+func stopAll() -> void:
+	for v in _voices: _release(v)
+	_voices.clear()
+	for h in _pending: h.stopped = true
+	_pending.clear()
+	_speech = null
 
 func suspend() -> void:
 	if not ctx: return
@@ -536,8 +551,18 @@ func feeding(pos, k := 1.0) -> void:
 		var name := "impactPunch_medium" if randf() < 0.5 else ("impactSoft_heavy" if randf() < 0.5 else "impactSoft_medium")
 		_sfx(name, pos, (0.55 + randf() * 0.3) * k, i * (0.18 + randf() * 0.25), 0.55 + randf() * 0.25)
 # smashing a glass door: a heavy impact, the pane bursting, then shards raining down
-func glassBreak(pos) -> void:
+## A pane of glass smashing: a shop window (ElevenLabs, assets/audio/weather/glass_N), or the small
+## front of a vending machine (glass_small). The Kenney layers stay as the fallback.
+func glassBreak(pos, small := false) -> void:
 	if not ctx: return
+	var pool: Array = weather.get("glass", [])
+	if small and weather.has("glassSmall"):
+		_route(weather["glassSmall"], pos, 1.0, 0.6, 0.0, 0.95 + randf() * 0.1); return
+	if not small and not pool.is_empty():
+		var i := randi() % pool.size()
+		if pool.size() > 1 and _lastVar.get("glass", -1) == i: i = (i + 1) % pool.size()
+		_lastVar["glass"] = i
+		_route(pool[i], pos, 1.0, 0.6, 0.0, 0.96 + randf() * 0.08); return
 	_sfx("impactGlass_heavy", pos, 1.0, 0.0, 0.85)
 	_sfx("impactGlass_heavy", pos, 0.9, 0.04, 1.0)
 	for i in 9: _sfx("impactGlass_medium" if i < 4 else "impactGlass_heavy", pos, 0.55 - i * 0.04, 0.12 + i * (0.06 + randf() * 0.08), 1.1 + randf() * 0.4)
@@ -567,11 +592,63 @@ func _fountainVoice(pos) -> Voice:
 	v.level = 0.0; v.target = 0.22; v.tc = 1.5
 	return v
 
+# ---------- the storm: rain all night, thunder now and then (ElevenLabs sound effects, picked by
+# ear: tools/elevenlabs/sfx_audition.json, prepared by post.py weather). Missing files: silence.
+const WEATHER_DIR := "res://assets/audio/weather/"
+const RAIN_GAIN := {"in": 0.75, "out": 1.0}
+var weather := {}                 # in / out: looping rain; far / close: Arrays of thunder clips
+var _rain := {}                   # in / out -> AudioStreamPlayer
+var _rainLevel := {"in": 0.0, "out": 0.0}
+func _loadWeather() -> void:
+	weather = {"far": [], "close": []}
+	for k in ["in", "out"]:
+		var p := WEATHER_DIR + "rain_%s.mp3" % k
+		if ResourceLoader.exists(p):
+			var s: AudioStreamMP3 = load(p)
+			s.loop = true; weather[k] = s
+	for k in ["far", "close"]:
+		for i in 4:
+			var p := WEATHER_DIR + "thunder_%s_%d.mp3" % [k, i]
+			if ResourceLoader.exists(p): weather[k].append(load(p))
+	weather["glass"] = []
+	for i in 3:
+		var p := WEATHER_DIR + "glass_%d.mp3" % i
+		if ResourceLoader.exists(p): weather["glass"].append(load(p))
+	if ResourceLoader.exists(WEATHER_DIR + "glass_small.mp3"): weather["glassSmall"] = load(WEATHER_DIR + "glass_small.mp3")
+
+## Every frame: how much of the rain you hear from inside the building (inK, a wash on the roof far
+## above) and out in it (outK, on the roof or outdoors). Both loops run all the time; only their
+## levels move, so the crossfade at a door is seamless.
+func rain(inK: float, outK: float, dt: float) -> void:
+	if not ctx: return
+	for k in ["in", "out"]:
+		if not weather.has(k): continue
+		if not _rain.has(k):
+			var pl := AudioStreamPlayer.new(); pl.stream = weather[k]; pl.bus = "Fx"; pl.volume_db = -80.0
+			add_child(pl); pl.play(randf() * 10.0); _rain[k] = pl
+		var want: float = (inK if k == "in" else outK) * RAIN_GAIN[k]
+		_rainLevel[k] += (want - _rainLevel[k]) * minf(1.0, dt * 1.5)
+		(_rain[k] as AudioStreamPlayer).volume_db = linear_to_db(maxf(_rainLevel[k], 0.0001))
+
+## A thunderclap: close (a crack and a boom) or far (a long low roll). Indoors it's duller.
+func thunder(close: bool, indoors: bool, k := 1.0) -> void:
+	if not ctx: return
+	var pool: Array = weather.get("close" if close else "far", [])
+	if pool.is_empty(): return
+	var key := "thunder_close" if close else "thunder_far"
+	var i := randi() % pool.size()
+	if pool.size() > 1 and _lastVar.get(key, -1) == i: i = (i + 1) % pool.size()
+	_lastVar[key] = i
+	_route(pool[i], null, k * (0.85 if indoors else 1.0), 0.35 if indoors else 0.1, 0.0, 0.95 + randf() * 0.1)
+
 # ---------- player
 func footstep(kind: String, surface: String) -> void:
 	if not ctx: return
 	var sset: String = {"tile": "tile", "store": "store", "metal": "metal", "roof": "gravel"}.get(surface, "tile")
 	var bufs: Array = steps.get(sset, [])
+	# on the mall's tiles, running and sneaking have footfalls of their own
+	if sset == "tile" and kind != "walk" and not steps.get("tile_" + ("run" if kind == "sprint" else "sneak"), []).is_empty():
+		bufs = steps["tile_" + ("run" if kind == "sprint" else "sneak")]
 	if bufs.is_empty(): return
 	var i := randi() % bufs.size()
 	if bufs.size() > 1 and i == _lastStep: i = (i + 1) % bufs.size()
@@ -659,6 +736,17 @@ func speak(who: String, text: String) -> float:
 	_speech = _route(s, null, VOICE_GAIN[who], 0.12 if who == "radio" else 0.0, 0.0, 1.0, "Voice")
 	return s.get_length()
 
+## Your yell (main.gd yell): a clip from assets/audio/voice/yell/ (made by tools/elevenlabs/post.py
+## yell). In your head like your lines and on the same bus, but on a voice of its own, so it neither
+## cuts off nor is cut off by a line you're saying.
+func yell(name: String) -> float:
+	if not ctx: return 0.0
+	var path := VOICE_DIR + "yell/%s.mp3" % name
+	if not ResourceLoader.exists(path): return 0.0
+	var s: AudioStream = load(path)
+	_route(s, null, VOICE_GAIN.you, 0.0, 0.0, 1.0, "Voice")
+	return s.get_length()
+
 func stopSpeech() -> void:
 	if _speech and not _speech.dead:
 		_speech.fadeT = currentTime; _speech.endT = currentTime + 0.12
@@ -667,16 +755,17 @@ func stopSpeech() -> void:
 ## PA console: the chime, then a recorded announcement from the ceiling speakers of that floor
 ## (positional, with a big hall send). Returns the announcement length.
 func paAnnounce(pos) -> float:
-	chime(pos)
 	if not ctx: return 0.0
 	_loadVoiceIndex()
 	var list: Array = voiceIndex.get("pa", [])
-	if list.is_empty(): return 0.0
-	var i := randi() % list.size()
-	if list.size() > 1 and i == _lastPa: i = (i + 1) % list.size()
-	_lastPa = i
-	var s = load(VOICE_DIR + list[i] + ".mp3")
-	if s == null: return 0.0
+	var s = null
+	if not list.is_empty():
+		var i := randi() % list.size()
+		if list.size() > 1 and i == _lastPa: i = (i + 1) % list.size()
+		_lastPa = i
+		s = load(VOICE_DIR + list[i] + ".mp3")
+	if s == null: chime(pos); return 0.0   # no recording: the old synthesized voice stands in
+	_syn("chimeBells", pos, 1.0, 1.0, 0.02)
 	var v := _route(s, pos, 1.6, 1.0, 1.4, 1.0, "Voice")
 	v.ref = 8.0; v.roll = 0.8 # ceiling speakers all along the floor: carries far
 	return 1.4 + s.get_length()
@@ -736,7 +825,7 @@ func _renderAll() -> void:
 		["scratch", 5, _rScratch], ["crash", 3, _rCrash], ["sniff", 6, _rSniff], ["chain", 6, _rChain],
 		["pant", 3, _rPant], ["breath", 3, _rBreath], ["heartbeat", 1, _rHeart],
 		["blipUp", 1, _rBlip.bind(true)], ["blipDown", 1, _rBlip.bind(false)], ["ding", 1, _rDing],
-		["chime", 1, _rChime], ["hum", 1, _rHum], ["powerUp", 1, _rPowerUp], ["flare", 1, _rFlare],
+		["chime", 1, _rChime], ["chimeBells", 1, _rChimeBells], ["hum", 1, _rHum], ["powerUp", 1, _rPowerUp], ["flare", 1, _rFlare],
 		["flareHiss", 1, _rFlareHiss], ["fountain", 1, _rFountain], ["helicopter", 1, _rHeli], ["ambience", 1, _rAmbience]]
 	for e in spec: o[e[0]] = _vars(e[1], e[2])
 	_synthOut = o
@@ -837,13 +926,27 @@ func _rDing() -> Dictionary:
 		S.mix(out, S.mul(o, S.env(m, SR, 0.0, 0.004, 0.35, 0.02, 1.2)), int(p[1] * SR))
 	return S.to_wav(out, SR)
 
+## The four PA bells alone: what plays before a recorded announcement (B33: the old buffer's
+## garbled voice ran 3.5 s under the recording).
+func _rChimeBells() -> Dictionary:
+	var out := S.silence(int(2.1 * SR))
+	_bells(out)
+	return S.to_wav(out, SR)
+
 func _rChime() -> Dictionary:
 	var n := int(5.15 * SR); var out := S.silence(n)
+	_bells(out)
+	_garble(out)
+	return S.to_wav(out, SR)
+
+func _bells(out: PackedFloat32Array) -> void:
 	var fs := [784.0, 988.0, 1175.0, 1568.0]
 	for i in 4:
 		var m := int(1.1 * SR)
 		var o := S.osc("triangle", S.const_curve(m, fs[i]), SR)
 		S.mix(out, S.mul(o, S.env(m, SR, 0.0, 0.01, 0.5, 0.05, 0.9)), int(i * 0.32 * SR))
+
+func _garble(out: PackedFloat32Array) -> void:
 	var dur := 3.5; var m := int(dur * SR)
 	var fc := PackedFloat32Array(); fc.resize(m)
 	for i in m: fc[i] = 800.0 + 250.0 * sin(TAU * 4.5 * i / SR)
@@ -851,7 +954,6 @@ func _rChime() -> Dictionary:
 	var sq := S.osc("square", S.const_curve(m, 6.0), SR)
 	for i in m: v[i] *= 0.5 + 0.5 * sq[i]
 	S.mix(out, S.mul(v, S.env(m, SR, 0.0, 0.05, 0.6, dur - 0.3, 0.2)), int(1.6 * SR))
-	return S.to_wav(out, SR)
 
 func _rHum() -> Dictionary: # 1 s seamless loop (70 Hz); the envelope is applied at play time
 	var sr := 11025; var n := sr

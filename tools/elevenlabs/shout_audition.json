@@ -1,0 +1,15 @@
+{
+  "out_dir": "tools/elevenlabs/audition/shout",
+  "defaults": {"tts": {"model": "eleven_v4"}},
+  "items": [
+    {"id": "1_chris_hey", "kind": "tts", "voice": "iP95p4xoKVk53GoZ742B", "text": "[shouting] HEY!"},
+    {"id": "2_chris_hey_hey", "kind": "tts", "voice": "iP95p4xoKVk53GoZ742B", "text": "[shouting, aggressive] HEY! HEY!"},
+    {"id": "3_chris_ahh", "kind": "tts", "voice": "iP95p4xoKVk53GoZ742B", "text": "[yelling, desperate] AAAHH!"},
+    {"id": "4_chris_haah", "kind": "tts", "voice": "iP95p4xoKVk53GoZ742B", "text": "[shouting, strained] HAAAH!"},
+    {"id": "5_chris_oi", "kind": "tts", "voice": "iP95p4xoKVk53GoZ742B", "text": "[shouting] OI!"},
+    {"id": "6_chris_hey_scared", "kind": "tts", "voice": "iP95p4xoKVk53GoZ742B", "text": "[shouting, scared, out of breath] HEY!"},
+    {"id": "7_sfx_hey", "kind": "sfx", "text": "A frightened man shouts a single loud \"HEY!\" to scare off a wild animal, one short yell", "duration": 1.5, "prompt_influence": 0.6},
+    {"id": "8_sfx_yell", "kind": "sfx", "text": "A man lets out a short, loud, wordless yell, raw and aggressive, to frighten an animal", "duration": 1.5, "prompt_influence": 0.6},
+    {"id": "9_sfx_hey_hey", "kind": "sfx", "text": "A man yells \"Hey! Hey!\" loudly and aggressively, two sharp shouts", "duration": 2.0, "prompt_influence": 0.6}
+  ]
+}

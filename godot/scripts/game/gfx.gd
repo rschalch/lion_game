@@ -21,7 +21,7 @@ const ACES_EXPOSURE_K := 1.0 / (0.6 * 1.8)
 const ACES_WHITE := 14.26
 # FogExp2 (1 - exp(-(d*x)^2)) vs Godot's exponential fog (1 - exp(-k*x)): same half-fog distance.
 const FOG_K := 0.8326
-const HEMI_SKY := 0x5a6c98
+const HEMI_SKY := 0x62666e   # a rainy night: grey, not moonlit blue
 const HEMI_GROUND := 0x14100c
 const REFL_HEMI := 0.15           # the hemisphere gradient's share of the reflection probe
 
@@ -31,6 +31,23 @@ var camera: Camera3D
 var skyMat: ShaderMaterial
 var gradeMat: ShaderMaterial
 var gradeLayer: CanvasLayer
+var nvgLayer: CanvasLayer
+var nvgMat: ShaderMaterial
+var irLight: SpotLight3D
+var _nvgK := 0.0               # the goggles' view, 0..1 (eases in as the tubes warm up)
+const NVG_GAIN := 3.2          # light amplification: exposure multiplier with the goggles on
+const NVG_IR := 12.0           # the infrared illuminator (three units)
+
+## Night-vision goggles on or off. flash: lightning, which floods the tubes for a moment.
+func setNightVision(on: bool, flash: float, dt: float) -> void:
+	var was := _nvgK
+	_nvgK = clampf(_nvgK + (dt * 4.0 if on else -dt * 8.0), 0.0, 1.0)
+	if _nvgK != was: exposure = exposure   # re-apply with the new gain
+	nvgLayer.visible = _nvgK > 0.0
+	setIntensity(irLight, NVG_IR * _nvgK)
+	if nvgMat:
+		nvgMat.set_shader_parameter("on", _nvgK)
+		nvgMat.set_shader_parameter("flash", flash)
 var hemiSky: DirectionalLight3D      # hemisphere light = ambient (s+g)/2 + (s-g)/2 * N.y, built from
 var hemiGround: DirectionalLight3D   # a light from above and a negative light from below
 var ssaoEnabled := true
@@ -57,14 +74,28 @@ var fogColor := Mat.col(0x02040a):   # scene.fog.color
 var hemi := 0.2:              # hemi.intensity (HemisphereLight 0x5a6c98 / 0x14100c)
 	set(v):
 		hemi = v
-		if env: env.ambient_light_energy = v / PI
-		if hemiSky:
-			hemiSky.light_energy = v / PI; hemiGround.light_energy = v / PI
-			hemiSky.visible = v > 0; hemiGround.visible = v > 0
+		_applyHemi()
+var _flashHemi := 0.0         # lightning on top of hemi (setLightning), not eased
+func _applyHemi() -> void:
+	var v := hemi + _flashHemi
+	if env: env.ambient_light_energy = v / PI
+	if hemiSky:
+		hemiSky.light_energy = v / PI; hemiGround.light_energy = v / PI
+		hemiSky.visible = v > 0; hemiGround.visible = v > 0
+
+const MOON_SHAFT := 18.0   # the skylight shaft at a full flash
+const MOON_DIR := 0.35     # the overcast night outdoors: a faint grey light, no moon
+## Lightning, k 0..1: outdoors and on the roof the whole night lights up; inside only the glass lets
+## it in (the shaft down the atrium skylight here, the lamps by the windows in light_pool).
+func setLightning(k: float, outdoors: bool) -> void:
+	_flashHemi = k * 1.5 if outdoors else 0.0   # inside, lightning comes only through the glass (light_pool, the shaft)
+	_applyHemi()
+	if moonShaft: setIntensity(moonShaft, MOON_SHAFT * k); moonShaft.visible = k > 0.0
+	if moonDir and outdoors and k > 0.0: setIntensity(moonDir, MOON_DIR + 6.0 * k)
 var exposure := EXPOSURE:     # renderer.toneMappingExposure
 	set(v):
 		exposure = v
-		if env: env.tonemap_exposure = v * ACES_EXPOSURE_K
+		if env: env.tonemap_exposure = v * ACES_EXPOSURE_K * (1.0 + (NVG_GAIN - 1.0) * _nvgK)
 
 ## scene.fog.density (three FogExp2 units)
 func fogDensity() -> float: return _fogDensity
@@ -166,11 +197,28 @@ func setup(root: Node, camera_: Camera3D) -> void:
 	rect.material = gradeMat
 	gradeLayer.add_child(rect)
 	add_child(gradeLayer)
+	# night-vision goggles: their own view on top of the grade (still under the HUD), and an infrared
+	# illuminator on the camera that lights what you look at for the goggles only (the lion can't see it)
+	nvgLayer = CanvasLayer.new(); nvgLayer.layer = -99; nvgLayer.visible = false
+	var bb := BackBufferCopy.new(); bb.copy_mode = BackBufferCopy.COPY_MODE_VIEWPORT; nvgLayer.add_child(bb)
+	var nr := ColorRect.new()
+	nr.set_anchors_preset(Control.PRESET_FULL_RECT)
+	nr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	nvgMat = ShaderMaterial.new(); nvgMat.shader = _shader(NVG_SHADER)
+	nr.material = nvgMat
+	nvgLayer.add_child(nr)
+	add_child(nvgLayer)
+	irLight = spot(0xffffff, 0, 45, 0.75, 0.6, 1.2)
+	irLight.light_specular = 0.0
+	camera_.add_child(irLight)
 	danger = 0.0
 	# lights main.js makes next to the renderer
-	moonShaft = spot(0x8aa6ff, 5, 0, 0.17, 0.6, 0)
+	# dark until lightning (no moon in a storm); then a wide, soft wash down the whole atrium, no
+	# hotspot and no shine (a narrow cone drew a bright disc on the floor)
+	moonShaft = spot(0xdde6ff, 0, 0, 0.62, 1.0, 0)
+	moonShaft.light_specular = 0.0
 	root.add_child(moonShaft); aim(moonShaft, Vector3(0, 34, 0), Vector3(0.5, 0, 0.3))
-	moonDir = directional(0x9fb4ff, 0)
+	moonDir = directional(0xb4bac6, 0)
 	moonDir.shadow_enabled = true; moonDir.shadow_bias = 0.05; moonDir.shadow_normal_bias = 1.0
 	moonDir.directional_shadow_max_distance = 60.0
 	root.add_child(moonDir); aim(moonDir, Vector3(-60, 90, -50), Vector3(0, 30, 0))
@@ -196,7 +244,7 @@ func setLitFloors(mask: int) -> void:
 
 func updateAmbient(dt: float, hemiT: float, outdoorsOrRoof: bool, fogC: Color, fogD: float, playerPos: Vector3 = Vector3.ZERO, _pf: int = 0) -> void:
 	hemi += (hemiT - hemi) * minf(1.0, dt * 2)
-	setIntensity(moonDir, 0.9 if outdoorsOrRoof else 0.0)
+	setIntensity(moonDir, MOON_DIR if outdoorsOrRoof else 0.0)
 	moonDir.shadow_enabled = outdoorsOrRoof and quality.level < 2
 	if outdoorsOrRoof: aim(moonDir, playerPos + Vector3(-120, 180, -100), playerPos)
 	fogColor = fogColor.lerp(fogC, minf(1.0, dt * 2))
@@ -445,6 +493,35 @@ vec3 mall(vec3 d) {
 void sky() {
 	vec3 d = normalize(EYEDIR);
 	COLOR = mix(ground_col, sky_col, 0.5 * d.y + 0.5) + mall(d);
+}
+"""
+
+## The view through night-vision goggles: the amplified picture in phosphor green, soft like an image
+## tube, grainy, with faint scan lines and the round edge of the tube; bright light blooms out.
+const NVG_SHADER := """
+shader_type canvas_item;
+uniform sampler2D screen_tex : hint_screen_texture, filter_linear, repeat_disable;
+uniform float on = 0.0;
+uniform float flash = 0.0;
+float h(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+void fragment() {
+	vec2 uv = SCREEN_UV;
+	vec2 px = SCREEN_PIXEL_SIZE * 1.6;
+	vec3 c0 = texture(screen_tex, uv).rgb;
+	vec3 c = c0 * 2.0 + texture(screen_tex, uv + vec2(px.x, 0.0)).rgb + texture(screen_tex, uv - vec2(px.x, 0.0)).rgb
+		+ texture(screen_tex, uv + vec2(0.0, px.y)).rgb + texture(screen_tex, uv - vec2(0.0, px.y)).rgb;
+	c /= 6.0;
+	float l = dot(c, vec3(0.3, 0.59, 0.11));
+	l = 1.0 - exp(-l * 2.4);                  // amplified, and saturating instead of clipping
+	l = min(1.0, l + flash * 0.75);           // lightning floods the tubes
+	float n = h(floor(uv / SCREEN_PIXEL_SIZE / 1.5) + fract(TIME * 13.7) * 91.0);
+	l += (n - 0.5) * 0.14;                    // grain
+	l *= 0.96 + 0.04 * sin(uv.y / SCREEN_PIXEL_SIZE.y * 1.4);   // scan lines
+	float aspect = SCREEN_PIXEL_SIZE.y / SCREEN_PIXEL_SIZE.x;
+	vec2 d = (uv - 0.5) * vec2(aspect / 1.35, 1.0);
+	float vig = smoothstep(0.6, 0.46, length(d));                 // the tube's round edge
+	vec3 g = vec3(0.32, 1.0, 0.42) * max(l, 0.0) + vec3(0.0, 0.025, 0.008);
+	COLOR = vec4(mix(c0, g * vig, on), 1.0);
 }
 """
 

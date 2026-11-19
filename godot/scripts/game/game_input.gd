@@ -11,6 +11,7 @@ var dx := 0.0
 var dy := 0.0
 var locked := false
 var onLockChange: Callable = Callable()   # func(locked: bool)
+var onFocusLost: Callable = Callable()    # func(): the window lost focus (with or without the lock)
 
 func _init() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -71,6 +72,7 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
 		keys.clear()
 		if locked: unlock()
+		if onFocusLost.is_valid(): onFocusLost.call()
 
 const _NAMED := {
 	KEY_SPACE: "Space", KEY_TAB: "Tab", KEY_ESCAPE: "Escape", KEY_ENTER: "Enter", KEY_KP_ENTER: "NumpadEnter",

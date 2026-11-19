@@ -12,13 +12,13 @@ TEST     = $(GODOT) --headless --path $(PROJECT) res://tests/runner.tscn --
 SHOT     = $(GODOT) --audio-driver Dummy --path $(PROJECT) res://tests/runner.tscn --
 
 # headless suites that `make test` runs, in order
-TESTS ?= core lion lion_face audio cage bugs puzzle_logic puzzle_ui save world_parts nav game
+TESTS ?= core lion lion_face audio cage bugs bugs2 puzzle_logic puzzle_ui save world_parts nav models game lockdoor hunger circle yell prologue parking weather
 
 LION_V2  := models/lion_v2
 LION_BLEND := $(LION_V2)/lion_v2_master.blend
 
 .DEFAULT_GOAL := help
-.PHONY: help play editor web test test-% shots lion-shots lion-model lion-anim lion-export lion clean-shots
+.PHONY: help play editor web test test-% shots lion-shots lion-model lion-anim lion-export lion models clean-shots
 
 help: ## show this list
 	@grep -E '^[a-zA-Z_%-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*## "}{printf "  make %-14s %s\n", $$1, $$2}'
@@ -70,6 +70,10 @@ lion-export: ## Blender: export lion_v2.glb into the Godot assets
 	$(BLENDER) --background --python $(LION_V2)/build/03_export.py -- $(LION_BLEND) $(PROJECT)/assets/lion_v2.glb
 
 lion: lion-model lion-anim lion-export ## full lion_v2 rebuild (model, clips, export)
+
+models: ## rebuild the mannequins, helicopter and player from models/src (Blender), then re-import
+	$(BLENDER) --background --python tools/models/build_models.py
+	$(GODOT) --headless --path $(PROJECT) --import
 
 clean-shots: ## delete the screenshot folder OUT
 	rm -rf $(OUT)

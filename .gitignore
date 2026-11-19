@@ -3,3 +3,4 @@ godot/.godot/
 *.tmp
 tools/elevenlabs/audition/
 tools/elevenlabs/raw/
+__pycache__/

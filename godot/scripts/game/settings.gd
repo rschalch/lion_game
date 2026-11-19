@@ -10,6 +10,7 @@ extends RefCounted
 ##   grain:      film-grain overlay (off by default)
 ##   relief:     normal + roughness maps baked from tiled textures (off by default; takes effect
 ##               on the next start or restart)
+##   difficulty: "easy" | "medium" | "hard": how far the lion sees you (Lion.SIGHT); medium by default
 
 const PATH := "user://settings.cfg"
 const HEIGHTS := [2160, 1800, 1440, 1200, 1080, 900, 768, 720, 540]
@@ -20,6 +21,7 @@ var graphics = "auto"
 var vsync := true
 var grain := false
 var relief := false
+var difficulty := "medium"
 var hud: Hud   # set by main, for the grain overlay
 var quality: Quality
 
@@ -38,6 +40,8 @@ func _init(quality_: Quality) -> void:
 		for k in ["vsync", "grain", "relief"]:
 			var b = cf.get_value("video", k, get(k))
 			if b is bool: set(k, b)
+		var df = cf.get_value("game", "difficulty", difficulty)
+		if df is String and Lion.SIGHT.has(df): difficulty = df
 
 func save() -> void:
 	var cf := ConfigFile.new()
@@ -47,6 +51,7 @@ func save() -> void:
 	cf.set_value("video", "vsync", vsync)
 	cf.set_value("video", "grain", grain)
 	cf.set_value("video", "relief", relief)
+	cf.set_value("game", "difficulty", difficulty)
 	cf.save(PATH)
 
 ## Called first thing in main (before the ~6 s mall build), so the game opens full screen.
@@ -70,6 +75,7 @@ func apply() -> void:
 		var tree := Engine.get_main_loop() as SceneTree
 		if tree: tree.create_timer(0.8, true, false, true).timeout.connect(_sizeWindow)
 	if hud: hud.el.grain.visible = grain
+	Lion.difficulty = difficulty
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if vsync else DisplayServer.VSYNC_DISABLED)
 	if graphics is String:
 		quality.auto = true
@@ -107,6 +113,7 @@ func displayChoices() -> Array: return [["Full screen", "fullscreen"], ["Window"
 func graphicsChoices() -> Array: return [["Auto (adapts to keep 60 fps)", "auto"], ["High", 0], ["Medium", 1], ["Low", 2]]
 func grainChoices() -> Array: return [["Off", false], ["On", true]]
 func reliefChoices() -> Array: return [["Off", false], ["On (after a restart)", true]]
+func difficultyChoices() -> Array: return [["Easy", "easy"], ["Medium", "medium"], ["Hard (a real lion's eyes)", "hard"]]
 func vsyncChoices() -> Array: return [["On", true], ["Off", false]]
 func resolutionChoices() -> Array:
 	var ws := DisplayServer.window_get_size()
@@ -126,6 +133,7 @@ func current(key: String):
 		"vsync": return vsync
 		"grain": return grain
 		"relief": return relief
+		"difficulty": return difficulty
 	return null
 
 func set_value(key: String, v) -> void:
@@ -138,5 +146,6 @@ func set_value(key: String, v) -> void:
 		"vsync": vsync = v
 		"grain": grain = v
 		"relief": relief = v
+		"difficulty": difficulty = v
 	apply()
 	save()

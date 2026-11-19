@@ -10,19 +10,11 @@ const P := {"walk": 4.3, "sprint": 7.4, "crouch": 2.0, "eye": 1.74, "eyeCrouch":
 const JUMP := {"v": 5.3, "g": 14.0, "reach": 1.05, "maxTop": 2.05, "stamina": 0.05}
 # stairs, cinema tiers and raised floors: you walk up and down steps this high without jumping
 const STEP := 0.38
+# how far up an escalator's run you can still step onto it from the floor it starts on
+const BOARD := 1.6
 
 static func buildBody() -> Node3D:
-	var g := Geo.group()
-	var jacket := Mat.std({"color": 0x2c3440, "roughness": 0.9})
-	var pants := Mat.std({"color": 0x1b1d22, "roughness": 0.9})
-	var skin := Mat.std({"color": 0xc89a7a, "roughness": 0.8})
-	var torso := Geo.mesh_node(Geo.capsule(0.22, 0.55, 4, 10), jacket); torso.position.y = 1.2
-	var head := Geo.mesh_node(Geo.sphere(0.13, 12, 10), skin); head.position.y = 1.68
-	var legs := Geo.mesh_node(Geo.box(0.34, 0.8, 0.2), pants); legs.position.y = 0.42
-	var torch := Geo.mesh_node(Geo.cylinder(0.03, 0.04, 0.22, 8), Mat.std({"color": 0x111111}))
-	torch.rotation.x = PI / 2; torch.position = Vector3(0.22, 1.25, -0.25)
-	for m in [torso, head, legs, torch]:
-		Geo.set_cast(m); g.add_child(m)
+	var g := PlayerBody.new()
 	g.visible = false
 	return g
 
@@ -49,16 +41,28 @@ var bobPhase := 0.0
 var stepDist := 0.0
 var frozen := false
 var landDip := 0.0
-var flashlight := true
+var flashlight := false
+var hasTorch := false   # you wake without one: the torch shop next to the cinema has them
+var hasNvg := false     # night-vision goggles (the same torch shop): N
+var nvg := false        # wearing them, switched on
 var battery := 1.0
 var cans := 2
 var fuses := 0
 var meat := 0
+## Hunger, 0 (fed) to 1 (starving). It creeps up as you play (~25 min from fed to starving, faster
+## while you sprint); past HUNGER_WEAK you get weak: a slower sprint that tires you sooner. Eat at a
+## vending machine or from kitchen scraps (main.gd: eatAt).
+const HUNGER_START := 0.2   # you slept through dinner
+const HUNGER_TIME := 1500.0 # seconds from fed to starving
+const HUNGER_WEAK := 0.35
+var hunger := HUNGER_START
+## How weak hunger has made you: 0 (fine) to 1 (starving).
+func weakness() -> float: return clampf((hunger - HUNGER_WEAK) / (1.0 - HUNGER_WEAK), 0.0, 1.0)
 
 func _init(spawn: Dictionary) -> void:
 	body = buildBody()
 	reset(spawn)
-	flashlight = true; battery = 1.0; cans = 2; fuses = 0; meat = 0
+	flashlight = false; hasTorch = false; hasNvg = false; nvg = false; battery = 1.0; cans = 2; fuses = 0; meat = 0; hunger = HUNGER_START
 
 func reset(spawn: Dictionary) -> void:
 	floor = int(spawn.f); pos = Vector3(spawn.x, spawn.f * C.H, spawn.z)
@@ -128,10 +132,18 @@ func update(dt: float, input, floorColliders: Array, sens: float, onStep: Callab
 	yaw -= input.dx * sens
 	pitch = clampf(pitch - input.dy * sens, -1.45, 1.45)
 	# no F/C while a panel has the keyboard (typing a login must not toggle the torch or crouch)
-	if not frozen and input.consume("KeyF") and battery > 0: flashlight = not flashlight
+	if not frozen and input.consume("KeyF") and hasTorch and battery > 0:
+		flashlight = not flashlight
+		if flashlight: nvg = false   # a flashlight in the goggles would blind you
+	if not frozen and input.consume("KeyN") and hasNvg and battery > 0:
+		nvg = not nvg
+		if nvg: flashlight = false
 	if flashlight:
 		battery = maxf(0.0, battery - dt / 4500.0) # ~75 minutes on a full battery
 		if battery <= 0: flashlight = false
+	if nvg:
+		battery = maxf(0.0, battery - dt / 9000.0) # the goggles sip it: ~150 minutes
+		if battery <= 0: nvg = false
 	if scripted: speed = 0.0; sprinting = false; _updateScript(dt); return
 	if mantle: _updateMantle(dt, onStep); return
 	if not frozen and input.consume("KeyC"): crouching = not crouching
@@ -146,7 +158,8 @@ func update(dt: float, input, floorColliders: Array, sens: float, onStep: Callab
 	var wants := f != 0 or r != 0
 	var sprint: bool = (input.down("ShiftLeft") or input.down("ShiftRight")) and wants and f >= 0 and not exhausted
 	if sprint and crouching: crouching = false
-	var target: float = P.crouch if crouching else (P.sprint if sprint else P.walk)
+	# weak with hunger, your sprint drops from 7.4 to 5.6 m/s
+	var target: float = P.crouch if crouching else ((P.sprint - 1.8 * weakness()) if sprint else P.walk)
 	var fx := -sin(yaw)
 	var fz := -cos(yaw)
 	var rx := cos(yaw)
@@ -206,18 +219,24 @@ func update(dt: float, input, floorColliders: Array, sens: float, onStep: Callab
 			var across: float = pos.z if ax2 else pos.x
 			var lo := minf(rp.low, rp.high)
 			var hi := maxf(rp.low, rp.high)
-			if along > lo and along < hi and absf(across - rp.c) < C.ESC_W: ramp = rp; break
+			if along > lo and along < hi and absf(across - rp.c) < C.ESC_W:
+				# downstairs you step on at the low end only: further along you are walking
+				# through underneath it
+				if rp.f == floor and absf(along - rp.low) > BOARD: continue
+				ramp = rp; break
 		if not ramp: pos.y = floor * C.H + lift
 	var moved := U.hypot(pos.x - ox, pos.z - oz)
 	speed = moved / maxf(dt, 1e-4)
 	sprinting = sprint and speed > 5.5
 
+	hunger = minf(1.0, hunger + dt / HUNGER_TIME * (2.0 if sprinting else 1.0))
+	var weak := weakness()
 	if sprinting:
-		stamina -= dt / 14.0; staminaDelay = 0.8 # ~14 s of sprinting
+		stamina -= dt / 14.0 * (1.0 + 0.8 * weak); staminaDelay = 0.8 # ~14 s of sprinting (under 8 s starving)
 		if stamina <= 0: stamina = 0.0; exhausted = true
 	else:
 		staminaDelay -= dt
-		if staminaDelay <= 0: stamina = minf(1.0, stamina + dt / 6.0)
+		if staminaDelay <= 0: stamina = minf(1.0, stamina + dt / 6.0 * (1.0 - 0.5 * weak))
 		if exhausted and stamina > 0.35: exhausted = false
 	landDip = maxf(0.0, landDip - dt * 1.2)
 	var eyeT: float = (P.eyeCrouch if crouching else P.eye) - landDip
@@ -268,7 +287,9 @@ func _updateMantle(dt: float, onStep: Callable) -> void:
 	if m.t >= 1:
 		mantle = null; onStep.call("climb", surface)
 
-func syncBody() -> void:
+func syncBody(dt: float = 0.0) -> void:
+	if body is PlayerBody:
+		if body.visible: (body as PlayerBody).pose(self, dt)
+		return
 	body.position = pos
 	body.rotation.y = yaw
-	body.scale.y = eyeH / P.eye

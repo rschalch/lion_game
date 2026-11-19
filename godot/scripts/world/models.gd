@@ -12,15 +12,21 @@ extends RefCounted
 ## Options: cast (default true), ceil, tint ({material name: colour}, e.g. {"carpet": 0x3a5a7a}).
 
 const ROOT := "res://assets/models/kenney/"
+## Packs that aren't Kenney's (built by tools/models/build_models.py; see assets/models/CREDITS.md)
+const OWN := "res://assets/models/"
+const OWN_PACKS := ["mannequins", "vehicles", "characters"]
+## Looks by material name, for the models above (Kenney's all get the same matte finish)
+const LOOKS := {"Mannequin": {"roughness": 0.32}, "Stand": {"roughness": 0.35, "metallic": 0.85}}
 ## Metres per model unit for each pack, so that with no size option a model has its real size
 ## (a Kenney chair is ~0.9 m tall, a sedan ~4.5 m long, an apple ~8 cm).
-const PACK_SCALE := {"furniture": 0.2, "cars": 1.75, "food": 0.42, "nature": 4.0}
+const PACK_SCALE := {"furniture": 0.2, "cars": 1.75, "food": 0.42, "nature": 4.0, "mannequins": 1.0, "vehicles": 1.0}
 
 static var _models := {}   # name -> {parts: [[Geo, Material]], aabb: AABB}
 static var _mats := {}     # look key -> shared StandardMaterial3D
 static var _scaled := {}   # "name|scale" -> parts placed on the floor, centred
 
 static func path(name: String) -> String:
+	if name.get_slice("/", 0) in OWN_PACKS: return OWN + name + ".glb"
 	return ROOT + name + (".obj" if name.begins_with("furniture/") else ".glb")
 
 static func model(name: String) -> Dictionary:
@@ -93,6 +99,8 @@ static func _shared(src: Material) -> StandardMaterial3D:
 		m.albedo_texture = tex
 		m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS   # palette textures: no bleeding
 	m.roughness = 0.75
+	if LOOKS.has(mname):
+		m.roughness = LOOKS[mname].get("roughness", 0.75); m.metallic = LOOKS[mname].get("metallic", 0.0)
 	if col.a < 0.99:   # glass
 		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		m.roughness = 0.1

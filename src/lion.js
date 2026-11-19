@@ -389,9 +389,10 @@ export class Lion {
     const dx = player.pos.x - this.pos.x, dz = player.pos.z - this.pos.z;
     this.player = player;
     const same = player.floor === this.floor && !this.trav;
-    // on a mezzanine above it (or below it) you're not "right there", even straight overhead
+    // on a mezzanine above it (or below it) you're not "right there", even straight overhead; but
+    // anything you can climb onto (up to ~2.05 m) it can jump onto too (B22)
     const dy = Math.abs(player.pos.y - this.pos.y);
-    const d = Math.hypot(dx, dz) + (same && dy > 1.6 ? dy * 1.5 : 0);
+    const d = Math.hypot(dx, dz) + (same && dy > 2.2 ? dy * 1.5 : 0);
     this.dist = same ? d : d + Math.abs(player.pos.y - this.pos.y) * 2;
     const vis = [ST.FLEE, ST.KILL, ST.RELOCATE].includes(this.state) ? 0 : this.visibility(player, d, env, dx, dz);
     this.vis = vis;

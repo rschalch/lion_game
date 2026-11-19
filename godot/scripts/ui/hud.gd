@@ -56,11 +56,12 @@ var _f := 0
 var _view := {}
 var _mapState := {}
 var _fonts := {}
-var _anim := {"pulse": 99.0, "toast": 99.0, "flash": 99.0, "promptA": 0.0, "promptT": 0.0, "danger": 0.0, "dangerT": 0.0, "stam": 1.0, "batt": 1.0, "stamT": 1.0, "battT": 1.0}
+var _anim := {"pulse": 99.0, "toast": 99.0, "flash": 99.0, "promptA": 0.0, "promptT": 0.0, "danger": 0.0, "dangerT": 0.0, "stam": 1.0, "batt": 1.0, "stamT": 1.0, "battT": 1.0, "hung": 0.2, "hungT": 0.2}
 var _flashColor := Color(160 / 255.0, 0, 0, 0.85)
 var _grainMat: ShaderMaterial
 var _cons := {}
 var _battLow := false
+var _hungWeak := false
 var _fitList: Array = []
 
 # ---------------------------------------------------------------- fonts
@@ -318,7 +319,7 @@ func _buildHud(hud: Control) -> void:
 	bottom.add_theme_constant_override("separation", 18)
 	_anchor(bottom, 0, 1, 20, -18, Control.GROW_DIRECTION_END, Control.GROW_DIRECTION_BEGIN)
 	hud.add_child(bottom); el.bottom = bottom
-	for m in [["Stamina", "stamina"], ["Flashlight", "battery"]]:
+	for m in [["Stamina", "stamina"], ["Flashlight", "battery"], ["Hunger", "hunger"]]:
 		var mv := VBoxContainer.new(); mv.add_theme_constant_override("separation", 4); mv.size_flags_vertical = Control.SIZE_SHRINK_END
 		bottom.add_child(mv)
 		_label(mv, m[0], _font("oswald", 500, 1.6), 10, DIM, true)
@@ -423,24 +424,158 @@ func _buildConsole() -> void:
 	_html(foot, "Press <kbd>E</kbd> or <kbd>Esc</kbd> to step away. The lion doesn't wait while you read.")
 
 # ---------------------------------------------------------------- screens (#intro, #pause, #end)
-func _button(parent: Node, text: String, ghost: bool, cb: Callable) -> Button:
+# ---------------------------------------------------------------- menus: a vertical selector
+## Every menu is a column of items. Up/Down move the selection, each move with a soft tick;
+## Enter or Space picks; Esc goes back (or resumes from the pause menu). In Settings, Left/Right
+## change the selected setting. Hidden items (Continue without a save...) are skipped. The mouse
+## still works: hovering selects (silently), clicking picks.
+const TICK_HZ := 1300.0   # the menu tick (_tick)
+const TICK_LEN := 0.06
+const TICK_DB := -12.0
+var _menus := {}          # screen id -> {"col": VBoxContainer, "items": [Button], "sel": int}
+var _tickPlayer: AudioStreamPlayer
+## Interface sounds (ElevenLabs, assets/audio/ui; post.py ui), played by the HUD itself so they
+## work over the pause screen too. name -> level (dB)
+const UI_SOUNDS := {"hover": -14.0, "select": -9.0, "back": -9.0, "pickup": -6.0, "objective": -8.0,
+	"keypad": -10.0, "success": -6.0, "fail": -6.0, "map": -10.0}
+var _uiStreams := {}
+var _uiPlayers: Array = []
+func ui(name: String) -> void:
+	if _uiStreams.is_empty():
+		for k in UI_SOUNDS:
+			var p := "res://assets/audio/ui/%s.mp3" % k
+			if ResourceLoader.exists(p): _uiStreams[k] = load(p)
+		for i in 4:
+			var pl := AudioStreamPlayer.new(); pl.process_mode = Node.PROCESS_MODE_ALWAYS; add_child(pl); _uiPlayers.append(pl)
+	if not _uiStreams.has(name):
+		if name == "hover": _tick()
+		return
+	var pl: AudioStreamPlayer = _uiPlayers[0]
+	for q in _uiPlayers:
+		if not q.playing: pl = q; break
+	pl.stream = _uiStreams[name]; pl.volume_db = UI_SOUNDS[name]; pl.pitch_scale = 0.97 + randf() * 0.06
+	pl.play()
+var _shownFrame := -1     # a menu doesn't take the key press that opened it (Esc that paused the game)
+var _selSb: StyleBoxFlat
+var _itemSb: StyleBoxFlat
+
+func _menuList(id: String, parent: Node) -> VBoxContainer:
+	if _selSb == null:
+		_selSb = _sb(Color(ACCENT.r, ACCENT.g, ACCENT.b, 0.12), 3, Color(0, 0, 0, 0), 0, 40, 9)
+		_itemSb = _sb(Color(0, 0, 0, 0), 3, Color(0, 0, 0, 0), 0, 40, 9)
+	var col := VBoxContainer.new(); col.add_theme_constant_override("separation", 2)
+	col.mouse_filter = Control.MOUSE_FILTER_PASS
+	parent.add_child(col)
+	_menus[id] = {"col": col, "items": [], "sel": 0}
+	return col
+
+## One menu item. value: an optional right-hand label (the settings' current choice).
+func _item(id: String, text: String, cb: Callable, value := false) -> Button:
 	var b := Button.new(); b.text = text.to_upper(); b.focus_mode = Control.FOCUS_NONE
-	b.add_theme_font_override("font", _font("oswald", 600, 2.1)); b.add_theme_font_size_override("font_size", 15)
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	b.add_theme_font_override("font", _font("oswald", 600, 2.4)); b.add_theme_font_size_override("font_size", 19)
 	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	var bg := Color(0, 0, 0, 0) if ghost else ACCENT
-	var fc := DIM if ghost else Color("#1a1206")
-	var n := _sb(bg, 3, LINE if ghost else Color(0, 0, 0, 0), 1 if ghost else 0, 26, 12)
-	var h := _sb(Color(minf(1, bg.r * 1.1), minf(1, bg.g * 1.1), minf(1, bg.b * 1.1), bg.a), 3, LINE if ghost else Color(0, 0, 0, 0), 1 if ghost else 0, 26, 12)
-	b.add_theme_stylebox_override("normal", n); b.add_theme_stylebox_override("pressed", h); b.add_theme_stylebox_override("hover", h)
-	for k in ["font_color", "font_hover_color", "font_pressed_color"]: b.add_theme_color_override(k, Color(minf(1, fc.r * 1.1), minf(1, fc.g * 1.1), minf(1, fc.b * 1.1)) if k == "font_hover_color" else fc)
+	var mark := Label.new(); mark.text = "▶"; mark.name = "Mark"
+	mark.add_theme_font_override("font", _font("inter", 600)); mark.add_theme_font_size_override("font_size", 12)
+	mark.add_theme_color_override("font_color", ACCENT)
+	mark.set_anchors_and_offsets_preset(Control.PRESET_CENTER_LEFT); mark.position.x = 16; mark.position.y += 1
+	mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(mark)
+	if value:
+		var vl := Label.new(); vl.name = "Value"
+		vl.add_theme_font_override("font", _font("inter", 500)); vl.add_theme_font_size_override("font_size", 15)
+		vl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT; vl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		vl.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); vl.offset_right = -18
+		vl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(vl)
+	b.pressed.connect(func(): ui("select"))
 	b.pressed.connect(cb)
-	parent.add_child(b)
+	var M: Dictionary = _menus[id]
+	b.mouse_entered.connect(func(): _select(id, M.items.find(b)))
+	M.col.add_child(b); M.items.append(b)
 	return b
 
-## "Quit game" closes the app; a browser tab can't close itself, so the web export has no button.
-func _quitButton(row: Node) -> void:
+func _paintMenu(id: String) -> void:
+	var M: Dictionary = _menus[id]
+	for i in M.items.size():
+		var b: Button = M.items[i]
+		var on: bool = i == M.sel
+		for st in ["normal", "hover", "pressed", "focus"]: b.add_theme_stylebox_override(st, _selSb if on else _itemSb)
+		var c := ACCENT if on else Color("#b7bfcc")
+		for k in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]: b.add_theme_color_override(k, c)
+		b.get_node("Mark").visible = on
+		if b.has_node("Value"): b.get_node("Value").add_theme_color_override("font_color", INK if on else DIM)
+
+func _select(id: String, i: int, sound := true) -> void:
+	var M: Dictionary = _menus[id]
+	if i < 0 or i == M.sel: return
+	M.sel = i; _paintMenu(id)
+	if sound: ui("hover")
+
+func _move(id: String, dir: int) -> void:
+	var M: Dictionary = _menus[id]
+	var n: int = M.items.size()
+	var i: int = M.sel
+	for k in n:
+		i = (i + dir + n) % n
+		if M.items[i].visible: break
+	_select(id, i)
+
+## The selection goes back to the first item each time a menu opens.
+func _resetMenu(id: String) -> void:
+	var M: Dictionary = _menus[id]
+	M.sel = 0
+	for i in M.items.size():
+		if M.items[i].visible: M.sel = i; break
+	_paintMenu(id)
+
+func _activeMenu() -> String:
+	for id in ["controls", "settings", "pause", "end", "intro"]:
+		if el.has(id) and el[id].visible and _menus.has(id): return id
+	return ""
+
+func _input(e: InputEvent) -> void:
+	if not (e is InputEventKey and e.pressed and not e.echo): return
+	var id := _activeMenu()
+	if id == "" or Engine.get_process_frames() == _shownFrame: return
+	var M: Dictionary = _menus[id]
+	if not M.items[M.sel].visible: _resetMenu(id)
+	match (e as InputEventKey).keycode:
+		KEY_UP: _move(id, -1)
+		KEY_DOWN: _move(id, 1)
+		KEY_LEFT, KEY_RIGHT:
+			if id != "settings": return
+			_cycleSetting(M.items[M.sel], -1 if e.keycode == KEY_LEFT else 1)
+		KEY_ENTER, KEY_KP_ENTER, KEY_SPACE: M.items[M.sel].pressed.emit()
+		KEY_ESCAPE:
+			if id == "settings": closeSettings()
+			elif id == "controls": closeControls()
+			elif id == "pause" and onResume.is_valid(): onResume.call()
+			else: return
+		_: return
+	get_viewport().set_input_as_handled()
+
+## The menu tick: a soft, short sine blip (rendered once here, no file) on its own player on the
+## Master bus, so it works on the title screen (before the game's audio starts) and on the pause
+## screen (while the game's audio is suspended).
+func _tick() -> void:
+	if _tickPlayer == null:
+		var rate := 44100
+		var n := int(rate * TICK_LEN)
+		var data := PackedByteArray(); data.resize(n * 2)
+		for k in n:
+			var t := float(k) / rate
+			var env := minf(1.0, t / 0.002) * exp(-t / 0.012)   # 2 ms attack, fast decay
+			data.encode_s16(k * 2, int(clampf(sin(TAU * TICK_HZ * t) * env * 0.5, -1.0, 1.0) * 32767))
+		var w := AudioStreamWAV.new()
+		w.format = AudioStreamWAV.FORMAT_16_BITS; w.mix_rate = rate; w.stereo = false; w.data = data
+		_tickPlayer = AudioStreamPlayer.new(); _tickPlayer.stream = w; _tickPlayer.volume_db = TICK_DB; add_child(_tickPlayer)
+	_tickPlayer.play()
+
+## "Quit game" closes the app; a browser tab can't close itself, so the web export has no item.
+func _quitItem(id: String) -> void:
 	if OS.has_feature("web"): return
-	_button(row, "Quit game", true, func(): get_tree().quit())
+	_item(id, "Quit game", func(): get_tree().quit())
 
 func _screen(id: String, small: bool) -> VBoxContainer:
 	var s := _grad(self, Color(5 / 255.0, 8 / 255.0, 16 / 255.0, 0.72), Color(0, 0, 0, 0.94), 0.0, 1.0)
@@ -470,13 +605,6 @@ func _p(parent: Node, html: String, size := 15, color := Color("#c5ccd8"), cente
 	_html(r, html)
 	return r
 
-func _buttons(parent: Node, center: bool) -> HFlowContainer:
-	var row := HFlowContainer.new(); row.add_theme_constant_override("h_separation", 8); row.add_theme_constant_override("v_separation", 6)
-	if center: row.alignment = FlowContainer.ALIGNMENT_CENTER
-	row.mouse_filter = Control.MOUSE_FILTER_PASS
-	parent.add_child(row)
-	return row
-
 func _buildScreens() -> void:
 	var v := _screen("intro", false)
 	var h1 := _label(v, "CLOSING TIME", _font("oswald", 700, 4.32), 54, Color("#f4efe6"))
@@ -486,43 +614,36 @@ func _buildScreens() -> void:
 	_gap(v, 18)
 	_p(v, "Seven floors, fifteen hundred stores, eight department stores on every floor, a car park as big as the mall underneath. And tonight, one special event in the main atrium: <b>WILD NIGHTS — a live exotic animal show</b>.")
 	_gap(v, 15)
-	_p(v, "You came to return a jacket, sat down in a fitting room… and fell asleep. Now the mall is dark, the shutters are down and your phone has no signal.")
+	_p(v, "You caught the late show at the cinema on the top floor… and fell asleep before the credits. Now the mall is dark, the shutters are down and your phone has no signal.")
 	_gap(v, 15)
 	_p(v, "Your phone says 00:07. No one knows you're here.")
-	_gap(v, 18)
-	var cp := PanelContainer.new(); cp.add_theme_stylebox_override("panel", _sb(Color(1, 1, 1, 0.03), 4, Color(), 0, 14, 14)); v.add_child(cp)
-	var grid := GridContainer.new(); grid.columns = 2
-	grid.add_theme_constant_override("h_separation", 18); grid.add_theme_constant_override("v_separation", 6); cp.add_child(grid)
-	for c in ["<kbd>W A S D</kbd> move", "<kbd>Mouse</kbd> look", "<kbd>Shift</kbd> sprint", "<kbd>C</kbd> crouch · <kbd>Space</kbd> jump / climb",
-			"<kbd>F</kbd> flashlight", "<kbd>E</kbd> interact · <kbd>R</kbd> climb down", "<kbd>Q</kbd> throw a can (distraction)", "<kbd>V</kbd> camera: 1st / 3rd / top-down",
-			"<kbd>G</kbd> throw raw meat (lure)", "<kbd>M</kbd> map", "<kbd>Esc</kbd> pause"]:
-		var r := _p(grid, c, 13, Color("#b7bfcc"), false, 2)
-		r.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_gap(v, 18)
-	_p(v, "Your flashlight shows you the way. Running is loud. Crouching behind counters hides you. Play with headphones.", 13, DIM)
-	_gap(v, 9)
-	var row := _buttons(v, false)
-	el.startBtn = _button(row, "Enter the dark", false, func(): if onStart.is_valid(): onStart.call())
-	el.continueBtn = _button(row, "Continue saved game", true, func(): if onLoad.is_valid(): onLoad.call())
-	_button(row, "Settings", true, func(): openSettings("intro"))
-	_quitButton(row)
+	_gap(v, 20)
+	_menuList("intro", v)
+	el.startBtn = _item("intro", "Enter the dark", func(): if onStart.is_valid(): onStart.call())
+	el.continueBtn = _item("intro", "Continue saved game", func(): if onLoad.is_valid(): onLoad.call())
+	_item("intro", "Controls", func(): openControls("intro"))
+	_item("intro", "Settings", func(): openSettings("intro"))
+	_quitItem("intro")
+	_gap(v, 12)
+	_p(v, "<kbd>↑</kbd> <kbd>↓</kbd> choose · <kbd>Enter</kbd> select", 12, DIM)
 	_gap(v, 14)
-	var cr := _p(v, "Music: Kevin MacLeod (incompetech.com), CC BY 4.0 · Animal recordings: Zagzav12, Wikimedia Commons, CC0 · Footsteps: Red Library (USC Cinema), CC0, and Eelke via freesound.org, CC BY 3.0. Full list in audio/CREDITS.md", 10, Color("#c5ccd8"), false, 3)
+	var cr := _p(v, "Music and voices: made for this game with ElevenLabs · Animal recordings: Zagzav12, Wikimedia Commons, CC0 · Footsteps: Red Library (USC Cinema), CC0, and Eelke via freesound.org, CC BY 3.0. Full list in audio/CREDITS.md", 10, Color("#c5ccd8"), false, 3)
 	cr.modulate.a = 0.45
 
 	v = _screen("pause", true); el.pause.visible = false
 	_label(v, "PAUSED", _font("oswald", 700, 3.4), 34, INK).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_gap(v, 10)
 	_p(v, "It's still out there.", 15, Color("#c5ccd8"), true)
-	_gap(v, 9)
-	row = _buttons(v, true)
-	el.resumeBtn = _button(row, "Resume", false, func(): if onResume.is_valid(): onResume.call())
-	el.saveBtn = _button(row, "Save game", true, func():
+	_gap(v, 14)
+	_menuList("pause", v)
+	el.resumeBtn = _item("pause", "Resume", func(): if onResume.is_valid(): onResume.call())
+	el.saveBtn = _item("pause", "Save game", func():
 		if onSave.is_valid(): _html(el.saveNote, onSave.call()); el.saveNote.visible = true; _fitCard("pause"))
-	el.loadBtn = _button(row, "Load saved game", true, func(): if onLoad.is_valid(): onLoad.call())
-	el.restartBtn = _button(row, "Restart from the beginning", true, func(): if onRestart.is_valid(): onRestart.call())
-	_button(row, "Settings", true, func(): openSettings("pause"))
-	_quitButton(row)
+	el.loadBtn = _item("pause", "Load saved game", func(): if onLoad.is_valid(): onLoad.call())
+	_item("pause", "Controls", func(): openControls("pause"))
+	_item("pause", "Settings", func(): openSettings("pause"))
+	el.restartBtn = _item("pause", "Restart from the beginning", func(): if onRestart.is_valid(): onRestart.call())
+	_quitItem("pause")
 	_gap(v, 10)
 	el.saveNote = _p(v, "", 13, DIM, true, 3)
 	el.saveNote.visible = false
@@ -535,25 +656,41 @@ func _buildScreens() -> void:
 	el.endTitle = et
 	_gap(v, 10)
 	el.endText = _p(v, "", 15, Color("#c5ccd8"), true)
-	_gap(v, 9)
-	row = _buttons(v, true)
-	el.retryBtn = _button(row, "Try again from the last checkpoint", false, func(): if onRetry.is_valid(): onRetry.call())
-	el.endLoadBtn = _button(row, "Load saved game", true, func(): if onLoad.is_valid(): onLoad.call())
-	el.againBtn = _button(row, "Start over", true, func(): if onRestart.is_valid(): onRestart.call())
-	_quitButton(row)
+	_gap(v, 14)
+	_menuList("end", v)
+	el.retryBtn = _item("end", "Try again from the last checkpoint", func(): if onRetry.is_valid(): onRetry.call())
+	el.endLoadBtn = _item("end", "Load saved game", func(): if onLoad.is_valid(): onLoad.call())
+	el.againBtn = _item("end", "Start over", func(): if onRestart.is_valid(): onRestart.call())
+	_quitItem("end")
+
+	# controls: the keys, on their own screen (from the title and pause menus)
+	v = _screen("controls", false); el.controls.visible = false
+	_label(v, "CONTROLS", _font("oswald", 700, 3.4), 34, INK).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_gap(v, 16)
+	var cp := PanelContainer.new(); cp.add_theme_stylebox_override("panel", _sb(Color(1, 1, 1, 0.03), 4, Color(), 0, 14, 14)); v.add_child(cp)
+	var grid := GridContainer.new(); grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 18); grid.add_theme_constant_override("v_separation", 6); cp.add_child(grid)
+	for c in ["<kbd>W A S D</kbd> move", "<kbd>Mouse</kbd> look", "<kbd>Shift</kbd> sprint", "<kbd>C</kbd> crouch · <kbd>Space</kbd> jump / climb",
+			"<kbd>F</kbd> flashlight · <kbd>N</kbd> night vision", "<kbd>E</kbd> interact · <kbd>R</kbd> climb down", "<kbd>Q</kbd> throw a can (distraction)", "<kbd>V</kbd> camera: 1st / 3rd / top-down",
+			"<kbd>G</kbd> throw raw meat (lure)", "<kbd>Y</kbd> yell (draws the lion to you)", "<kbd>M</kbd> map", "<kbd>Esc</kbd> pause"]:
+		var r := _p(grid, c, 13, Color("#b7bfcc"), false, 2)
+		r.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_gap(v, 14)
+	_p(v, "Your flashlight shows you the way. Running is loud. Crouching behind counters hides you. Play with headphones.", 13, DIM)
+	_gap(v, 6)
+	_p(v, "Menus: <kbd>↑</kbd> <kbd>↓</kbd> choose · <kbd>Enter</kbd> select · <kbd>←</kbd> <kbd>→</kbd> change a setting · <kbd>Esc</kbd> back", 13, DIM)
+	_gap(v, 14)
+	_menuList("controls", v)
+	_item("controls", "Back", func(): closeControls())
 
 	# settings (Godot version only): rows are rebuilt each time the screen opens
-	v = _screen("settings", true); el.settings.visible = false
+	v = _screen("settings", false); el.settings.visible = false
 	_label(v, "SETTINGS", _font("oswald", 700, 3.4), 34, INK).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_gap(v, 16)
-	var sg := GridContainer.new(); sg.columns = 2
-	sg.add_theme_constant_override("h_separation", 18); sg.add_theme_constant_override("v_separation", 12)
-	v.add_child(sg); el.settingsGrid = sg
+	_menuList("settings", v)
 	_gap(v, 12)
 	el.settingsNote = _p(v, "", 12, DIM, true, 3)
-	_gap(v, 12)
-	row = _buttons(v, true)
-	_button(row, "Back", false, func(): closeSettings())
+	for id in _menus: _paintMenu(id)
 	refreshSaveButtons()
 
 func _ready() -> void:
@@ -566,7 +703,7 @@ func _layout() -> void:
 		var w := minf(820.0, vs.x * 0.94)
 		_cons.panel.custom_minimum_size.x = w
 		_cons.grid.columns = maxi(1, int((w - 40 + 12) / (240 + 12)))
-	for id in ["intro", "pause", "end", "settings"]: _fitCard(id)
+	for id in ["intro", "pause", "end", "settings", "controls"]: _fitCard(id)
 
 func _fitCard(id: String) -> void:
 	var vs := get_viewport().get_visible_rect().size
@@ -575,46 +712,77 @@ func _fitCard(id: String) -> void:
 	card.custom_minimum_size.x = minf(460.0 if card.get_meta("small") else 640.0, vs.x - 32)
 	sc.custom_minimum_size = Vector2(card.custom_minimum_size.x, minf(card.get_combined_minimum_size().y, vs.y - 32))
 
-# ---------------------------------------------------------------- settings screen
+# ---------------------------------------------------------------- settings and controls screens
 func openSettings(from: String) -> void:
 	if settings == null: return
 	_settingsFrom = from
 	el[from].visible = false
 	_fillSettings()
-	el.settings.visible = true
+	_resetMenu("settings")
+	el.settings.visible = true; _shownFrame = Engine.get_process_frames()
+	_fitCard.call_deferred("settings")   # its size is only known once it has been laid out
 
 func closeSettings() -> void:
+	ui("back")
 	el.settings.visible = false
-	el[_settingsFrom].visible = true
+	el[_settingsFrom].visible = true; _shownFrame = Engine.get_process_frames()
+
+func openControls(from: String) -> void:
+	_settingsFrom = from
+	el[from].visible = false
+	_resetMenu("controls")
+	el.controls.visible = true; _shownFrame = Engine.get_process_frames()
+	_fitCard.call_deferred("controls")
+
+func closeControls() -> void:
+	ui("back")
+	el.controls.visible = false
+	el[_settingsFrom].visible = true; _shownFrame = Engine.get_process_frames()
+
+const SETTING_ROWS := [["Difficulty", "difficulty"], ["Display", "display"], ["Resolution", "resolution"], ["Graphics", "graphics"],
+	["V-Sync", "vsync"], ["Film grain", "grain"], ["Surface relief", "relief"]]
+
+func _choices(key: String) -> Array:
+	match key:
+		"difficulty": return settings.difficultyChoices()
+		"display": return settings.displayChoices()
+		"resolution": return settings.resolutionChoices()
+		"graphics": return settings.graphicsChoices()
+		"vsync": return settings.vsyncChoices()
+		"grain": return settings.grainChoices()
+		"relief": return settings.reliefChoices()
+	return []
+
+func _choiceIndex(key: String) -> int:
+	var cur = settings.current(key)
+	var ch := _choices(key)
+	for i in ch.size():
+		if typeof(ch[i][1]) == typeof(cur) and ch[i][1] == cur: return i
+	return 0
+
+## Left/Right (or Enter / a click, which go forward) step a setting through its choices.
+func _cycleSetting(b: Button, dir: int) -> void:
+	if not b.has_meta("key"): return
+	var key: String = b.get_meta("key")
+	var ch := _choices(key)
+	if ch.is_empty(): return
+	settings.set_value(key, ch[(_choiceIndex(key) + dir + ch.size()) % ch.size()][1])
+	_tick()
+	_fillSettings.call_deferred()   # the resolution list depends on the window size
 
 func _fillSettings() -> void:
-	var grid: GridContainer = el.settingsGrid
-	for c in grid.get_children(): grid.remove_child(c); c.queue_free()
-	for r in [["Display", "display", settings.displayChoices()], ["Resolution", "resolution", settings.resolutionChoices()],
-			["Graphics", "graphics", settings.graphicsChoices()], ["V-Sync", "vsync", settings.vsyncChoices()],
-			["Film grain", "grain", settings.grainChoices()], ["Surface relief", "relief", settings.reliefChoices()]]:
-		var l := _label(grid, r[0], _font("oswald", 600, 2.1), 15, DIM, true)
-		l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		var ob := OptionButton.new(); ob.focus_mode = Control.FOCUS_NONE
-		ob.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		ob.add_theme_font_override("font", _font("inter", 500)); ob.add_theme_font_size_override("font_size", 14)
-		var n := _sb(Color(1, 1, 1, 0.05), 3, LINE, 1, 12, 8)
-		var hv := _sb(Color(1, 1, 1, 0.1), 3, LINE, 1, 12, 8)
-		for st in ["normal", "focus"]: ob.add_theme_stylebox_override(st, n)
-		for st in ["hover", "pressed"]: ob.add_theme_stylebox_override(st, hv)
-		for k in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]: ob.add_theme_color_override(k, INK)
-		var pm := ob.get_popup()
-		pm.add_theme_font_override("font", _font("inter", 500)); pm.add_theme_font_size_override("font_size", 14)
-		pm.add_theme_stylebox_override("panel", _sb(Color(10 / 255.0, 13 / 255.0, 20 / 255.0, 0.98), 3, LINE, 1, 6, 6))
-		var cur = settings.current(r[1])
-		for i in r[2].size():
-			ob.add_item(r[2][i][0], i)
-			if typeof(r[2][i][1]) == typeof(cur) and r[2][i][1] == cur: ob.select(i)
-		var key: String = r[1]; var choices: Array = r[2]
-		ob.item_selected.connect(func(i: int):
-			settings.set_value(key, choices[i][1])
-			_fillSettings.call_deferred())   # the resolution list depends on the window size
-		grid.add_child(ob)
+	var M: Dictionary = _menus.settings
+	var keep: int = M.sel
+	for c in M.col.get_children(): M.col.remove_child(c); c.queue_free()
+	M.items = []
+	for r in SETTING_ROWS:
+		var b := _item("settings", r[0], func(): pass, true)
+		b.pressed.connect(_cycleSetting.bind(b, 1))   # (a lambda would capture b before it exists)
+		b.set_meta("key", r[1])
+		b.get_node("Value").text = "‹  %s  ›" % _choices(r[1])[_choiceIndex(r[1])][0]
+	_item("settings", "Back", func(): closeSettings())
+	M.sel = clampi(keep, 0, M.items.size() - 1)
+	_paintMenu("settings")
 	var q := settings.quality
 	_html(el.settingsNote, "Lower resolutions render the 3D view with fewer pixels and upscale it (FSR); the text stays sharp. Now: %s graphics, %d%% render scale. <kbd>P</kbd> also cycles the graphics quality in game." % [q.name, roundi(get_viewport().scaling_3d_scale * 100)])
 
@@ -625,11 +793,12 @@ func showEl(id: String, on: bool) -> void:
 	if on and id in ["intro", "pause", "end"]:
 		if id == "pause": el.saveNote.visible = false
 		refreshSaveButtons()
+		_resetMenu(id); _shownFrame = Engine.get_process_frames()
 
 ## The load buttons only show when there is a save; the pause note starts empty each time.
 func refreshSaveButtons() -> void:
 	if not el.has("continueBtn"): return
-	var has := SaveGame.exists()
+	var has := SaveGame.loadable()
 	var what := SaveGame.describe() if has else ""
 	for b in [el.continueBtn, el.loadBtn, el.endLoadBtn]:
 		b.visible = has
@@ -643,6 +812,7 @@ func setEnd(title: String, html: String, showRetry: bool) -> void:
 
 func objective(text: String) -> void:
 	if _obj == text: return
+	if _obj != "": ui("objective")   # not for the first one, as the game starts
 	_obj = text
 	var r: RichTextLabel = el.objText
 	_html(r, text)
@@ -657,8 +827,14 @@ func prompt(text) -> void:
 	_html(el.promptText, text if text else "")
 	_anim.promptT = 1.0 if text else 0.0
 
-func bars(stamina: float, battery: float) -> void:
+func bars(stamina: float, battery: float, hunger := -1.0) -> void:
 	_anim.stamT = stamina; _anim.battT = battery
+	if hunger >= 0.0:
+		_anim.hungT = hunger
+		var weak := hunger >= Player.HUNGER_WEAK
+		if weak != _hungWeak:
+			_hungWeak = weak
+			(el.hunger as Panel).add_theme_stylebox_override("panel", _sb(ACCENT if weak else Color("#dfe6f2"), 3))
 	var low := battery < 0.2
 	if low != _battLow:
 		_battLow = low
@@ -690,6 +866,9 @@ func timer(text: String) -> void:
 	el.timer.modulate.a = 1.0 if text != "" else 0.0
 
 func toast(text: String) -> void:
+	# over every screen, not only the in-game HUD (B41: a failed load on the title said nothing)
+	if el.toast.get_parent() != self: el.toast.reparent(self, false)
+	el.toast.move_to_front()
 	el.toast.text = text
 	_anim.toast = 0.0
 
@@ -778,6 +957,8 @@ func _process(dt: float) -> void:
 	_anim.batt += (_anim.battT - _anim.batt) * (1.0 - exp(-dt / 0.07))
 	el.stamina.size = Vector2(130.0 * clampf(_anim.stam, 0, 1), 5)
 	el.battery.size = Vector2(130.0 * clampf(_anim.batt, 0, 1), 5)
+	_anim.hung += (_anim.hungT - _anim.hung) * (1.0 - exp(-dt / 0.07))
+	el.hunger.size = Vector2(130.0 * clampf(_anim.hung, 0, 1), 5)
 	for id in ["intro", "pause", "end", "settings"]:
 		if el[id].visible: _fitCard(id)
 
@@ -834,9 +1015,10 @@ func _mp(x: float, z: float) -> Vector2:
 	return Vector2((x - v.cx) * v.k + v.sz / 2.0, (z - v.cz) * v.k + v.sz / 2.0)
 
 func cycleMap() -> void:
+	ui("map" if not showMap or mapMode == "mini" else "back")
 	if not showMap: showMap = true; mapMode = "mini"
 	elif mapMode == "mini": mapMode = "full"
-	else: showMap = false
+	else: showMap = false; mapMode = "mini"
 
 func drawMap(player, markers: Array, lionMark) -> void:
 	var map: Control = el.map
@@ -911,13 +1093,20 @@ class MapView:
 # ---------------------------------------------------------------- operations console (mouse UI)
 func openConsole(state: Dictionary, actions: Callable) -> void:
 	consoleActions = actions
+	_consKey = ""
 	renderConsole(state)
 	el.console.visible = true
 
 func closeConsole() -> void:
 	el.console.visible = false
 
+var _consKey := ""
+## Rebuilds the console only when what it shows changed: main calls it twice a second, and a full
+## render (76 style boxes, 7 rich-text parses) cost 2.3 ms each time (P12).
 func renderConsole(s: Dictionary) -> void:
+	var key := str([s.power, ceili(s.camCooldown), ceili(s.paCooldown), s.get("camInfo", ""), s.lit, s.elevator, s.hatch, s.radioDone])
+	if key == _consKey: return
+	_consKey = key
 	var pw: bool = s.power
 	_cons.status.text = "MAIN POWER ONLINE" if pw else "MAIN POWER OFFLINE · EMERGENCY BATTERY"
 	_cons.status.add_theme_color_override("font_color", Color("#6dff9a") if pw else Color("#ff7a5a"))

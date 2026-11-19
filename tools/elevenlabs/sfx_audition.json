@@ -1,0 +1,35 @@
+{
+  "out_dir": "tools/elevenlabs/audition/sfx",
+  "defaults": {"sfx": {"prompt_influence": 0.6}},
+  "items": [
+    {"id": "glass_1", "kind": "sfx", "duration": 3.0, "text": "A large shop window pane smashed with one heavy blow: the glass bursts and shards rain down onto a hard tiled floor. Indoors, close, no music."},
+    {"id": "glass_2", "kind": "sfx", "duration": 3.0, "text": "Plate glass storefront shattering, a loud crash then a cascade of falling glass pieces tinkling on stone. Big empty indoor space."},
+    {"id": "glass_3", "kind": "sfx", "duration": 3.0, "text": "A glass door pane cracks under a kick and then gives way, breaking and falling out in big pieces that smash on the floor."},
+    {"id": "glass_small", "kind": "sfx", "duration": 1.5, "text": "The small glass front of a vending machine smashed with an elbow, a short crack and a few shards falling."},
+
+    {"id": "steps_tile_walk", "kind": "sfx", "duration": 6.0, "text": "One person walking slowly in sneakers on a polished stone tile floor, about eight clear separate footsteps, quiet empty building, no music, no voices."},
+    {"id": "steps_tile_run", "kind": "sfx", "duration": 5.0, "text": "One person running fast in sneakers on a polished tile floor, quick clear separate footsteps, empty indoor space, no breathing, no music."},
+    {"id": "steps_tile_sneak", "kind": "sfx", "duration": 6.0, "text": "Slow, careful, very quiet sneaking footsteps in soft shoes on a tile floor, each step separate and light."},
+    {"id": "steps_store_walk", "kind": "sfx", "duration": 6.0, "text": "One person walking in sneakers on a short-pile carpet inside a small shop, about eight soft separate footsteps, no music."},
+    {"id": "steps_metal_walk", "kind": "sfx", "duration": 6.0, "text": "Footsteps of one person walking up a stopped metal escalator, each step a soft hollow clank on ribbed metal treads, about eight steps."},
+
+    {"id": "ui_hover", "kind": "sfx", "duration": 0.5, "text": "A very short, soft, subtle tick for a menu item being highlighted in a dark horror game menu. Minimal, dry, no reverb."},
+    {"id": "ui_select", "kind": "sfx", "duration": 0.5, "text": "A short muted click confirming a menu choice in a dark horror game. Low, soft, a little metallic, dry."},
+    {"id": "ui_back", "kind": "sfx", "duration": 0.5, "text": "A short low soft click for going back in a game menu, slightly downward in pitch, dry."},
+    {"id": "ui_pickup", "kind": "sfx", "duration": 0.8, "text": "Picking up a small object and putting it in a jacket pocket: a quick cloth rustle and a soft click. Close, dry."},
+    {"id": "ui_objective", "kind": "sfx", "duration": 1.5, "text": "A subtle, low, slightly ominous notification tone for a new objective in a horror game. Short, soft, one dark bell-like note."},
+    {"id": "ui_keypad", "kind": "sfx", "duration": 0.5, "text": "One single short electronic keypad button beep, like a security door keypad."},
+    {"id": "ui_success", "kind": "sfx", "duration": 1.2, "text": "An electronic lock accepting a code: a short two-tone positive beep, then a solid lock bolt clicking open."},
+    {"id": "ui_fail", "kind": "sfx", "duration": 0.8, "text": "An electronic keypad rejecting a wrong code: a short low harsh error buzz."},
+    {"id": "ui_map", "kind": "sfx", "duration": 1.2, "text": "Unfolding a large paper map with both hands, crisp paper crinkle, close and dry."},
+
+    {"id": "rain_inside_1", "kind": "sfx", "duration": 20.0, "loop": true, "text": "Heavy steady rain drumming on a huge glass skylight roof, heard from inside a vast dark empty shopping mall far below. Constant, no thunder, no music."},
+    {"id": "rain_inside_2", "kind": "sfx", "duration": 20.0, "loop": true, "text": "Steady rain on a large building's roof heard from deep inside, muffled and distant, a constant soft wash with occasional drips. No thunder."},
+    {"id": "rain_outside", "kind": "sfx", "duration": 20.0, "loop": true, "text": "Heavy rain falling outdoors at night on a flat concrete rooftop and puddles, close and steady, no thunder, no wind howl."},
+    {"id": "thunder_far_1", "kind": "sfx", "duration": 8.0, "text": "Distant thunder: a long, low rolling rumble far away, heard from inside a big building. No rain."},
+    {"id": "thunder_far_2", "kind": "sfx", "duration": 8.0, "text": "A deep distant thunder roll that builds and slowly fades, low and heavy, no rain."},
+    {"id": "thunder_far_3", "kind": "sfx", "duration": 6.0, "text": "Faraway thunder grumbling, soft and low, a slow rumble that dies away. No rain."},
+    {"id": "thunder_close_1", "kind": "sfx", "duration": 7.0, "text": "A close lightning strike: a sharp, violent crack splitting the air, followed by a huge rolling thunder boom that rumbles away. No rain."},
+    {"id": "thunder_close_2", "kind": "sfx", "duration": 7.0, "text": "Very near thunder: a sudden loud ripping crack and a heavy booming roll that shakes the windows. No rain."}
+  ]
+}

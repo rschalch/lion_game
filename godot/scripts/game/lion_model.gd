@@ -125,7 +125,7 @@ static func buildLionModel() -> Dictionary:
 	var BELLY := 0xb39a74
 	var BACK := 0x5e4429
 
-	var root := Geo.group(); root.scale = Vector3.ONE * 1.32 # 32% bigger than a real lion: ~4.4 m nose to tail tip
+	var root := Geo.group(); root.scale = Vector3.ONE * 1.584 # ~58% bigger than a real lion: ~5.2 m nose to tail tip
 	root.name = "Lion"
 	var torso := Geo.group(); torso.position.y = 0.98; root.add_child(torso)
 

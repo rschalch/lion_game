@@ -1,7 +1,7 @@
 extends RefCounted
 ## Settings screen: open it from the intro, change the resolution and graphics, screenshot.
 func run(root: Node, args: Array):
-	var out: String = args[0]
+	var out: String = args[0] if args.size() else OS.get_temp_dir()
 	var had := FileAccess.file_exists(Settings.PATH)
 	var main = load("res://scenes/main.tscn").instantiate()
 	root.add_child(main)

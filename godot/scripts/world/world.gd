@@ -28,8 +28,12 @@ static func glowMat(color, flickers: bool) -> StandardMaterial3D:
 ## A neon sign that won't flicker moves onto a shared atlas page (Tex.neonCell): a plane with the
 ## cell's uvs and the page's material, so it merges into the floor batch with the other signs.
 ## A flickering one keeps its own texture and material (main dims it on its own).
+## A sign made with {lazy = true} has no texture yet: only a flickering one gets its own (P10:
+## drawing it first left ~400 unused textures in the cache).
 static func neonFlick(ns: Dictionary, flickers: bool) -> void:
-	if flickers: return
+	if flickers:
+		if ns.mesh == null: _neonOwn(ns)
+		return
 	var sg: Array = ns.sign
 	var cell := Tex.neonCell(sg[0], sg[1], sg[2], sg[3])
 	var uv: Dictionary = cell.uv
@@ -37,7 +41,7 @@ static func neonFlick(ns: Dictionary, flickers: bool) -> void:
 	for i in g.uvs.size():
 		var a := g.uvs[i]
 		g.uvs[i] = Vector2(uv.u1 if a.x != 0 else uv.u0, uv.v1 if a.y != 0 else uv.v0)
-	(ns.mesh as MeshInstance3D).free()
+	if ns.mesh != null: (ns.mesh as MeshInstance3D).free()
 	ns.mat = cell.mat
 	ns.mesh = Geo.mesh_node(g, ns.mat)
 
@@ -85,9 +89,16 @@ static func neonSign(rng, f: int, text: String, color, o: Dictionary = {}) -> Di
 	var font = fonts[int(floor(rng.next() * fonts.size()))]
 	var icon = o.icon if o.has("icon") else iconFor(text, rng)
 	var hex := "#" + Mat.col(color).to_html(false)
-	var tex = Tex.neonSignTexture(text, hex, {"font": font, "icon": icon})
-	var mat := Mat.basic({"map": tex, "toneMapped": false, "color": Color(1.35, 1.35, 1.35)})
-	return {"mesh": Geo.mesh_node(Geo.plane(w, h), mat), "mat": mat, "sign": [text, hex, font, icon], "w": w, "h": h}
+	var ns := {"mesh": null, "mat": null, "sign": [text, hex, font, icon], "w": w, "h": h}
+	if not o.get("lazy", false): _neonOwn(ns)
+	return ns
+
+## The sign's own texture, material and mesh.
+static func _neonOwn(ns: Dictionary) -> void:
+	var sg: Array = ns.sign
+	var tex = Tex.neonSignTexture(sg[0], sg[1], {"font": sg[2], "icon": sg[3]})
+	ns.mat = Mat.basic({"map": tex, "toneMapped": false, "color": Color(1.35, 1.35, 1.35)})
+	ns.mesh = Geo.mesh_node(Geo.plane(ns.w, ns.h), ns.mat)
 
 static var _meatRe: RegEx = null
 static var MEAT_RE: RegEx:
@@ -214,13 +225,14 @@ static func makeMaterials() -> Dictionary:
 ## Entry point. `scene` is the node the world is added to; W.root is a new Node3D under it
 ## (as in JS, where root is a Group added to the scene).
 static func buildWorld(scene: Node3D) -> Dictionary:
+	WP.mannequinSpots.clear()
 	var rng := U.mulberry32(20261112)
 	var root := Geo.group(); root.name = "World"
 	scene.add_child(root)
 	var M := makeMaterials()
 	var W := {
 		"root": root, "M": M, "floors": [], "links": [], "lightSources": [], "litZones": [], "openStores": [], "closedStores": [], "doors": [], "fountains": [],
-		"elevator": {"doors": []}, "breakerLamps": [], "hatch": null, "helipadLamps": null, "beacon": null, "neonMats": [], "torchShops": [], "foodSpots": [], "meatStores": [], "cage": null,
+		"elevator": {"doors": []}, "breakerLamps": [], "hatch": null, "helipadLamps": null, "beacon": null, "neonMats": [], "torchShops": [], "foodSpots": [], "meatStores": [], "cage": null, "lockDoors": [], "vendings": [],
 	}
 	# footprintEdges(inFootprint) via the precomputed C.GROUNDS raster (cell centres in the footprint
 	# are exactly the cells marked 1): the same segments in ~1/10 of the time
@@ -284,10 +296,10 @@ static func buildFloor(W: Dictionary, f: int, M: Dictionary, rng, edges: Array) 
 			B.floorPlane(r, mat, 0.002, tile)
 	for v in voids:
 		WB.bar(B.collider(v.minX, v.maxX, v.minZ, v.maxZ, 1.1, false)); WP.railing(B, v, M)
-	# moonlight falling through the skylights
+	# the skylights: dark on a storm night, they blaze white when lightning strikes (light_pool skyFlash)
 	for v in C.VOIDS:
 		var atr := is_same(v, C.ATRIUM)
-		W.lightSources.append({"f": f, "x": (v.minX + v.maxX) / 2, "y": f * C.H + 3.5, "z": (v.minZ + v.maxZ) / 2, "color": Mat.col(0x6f8cff), "intensity": 9 if atr else 6, "distance": 24, "on": true})
+		W.lightSources.append({"f": f, "x": (v.minX + v.maxX) / 2, "y": f * C.H + 3.5, "z": (v.minZ + v.maxZ) / 2, "color": Mat.col(0xdde6ff), "intensity": 3.5 if atr else 2.5, "distance": 30, "on": true, "sky": true})
 		W.litZones.append({"f": f, "x": (v.minX + v.maxX) / 2, "z": (v.minZ + v.maxZ) / 2, "r": 5 if atr else 3.5})
 
 	# ---- outer walls (with tall windows on the far walls of the courts)
@@ -384,9 +396,13 @@ static func outerWalls(W: Dictionary, B: FloorBuilder, f: int, edges: Array, wal
 					var mp: Array = pos.call(am, -0.08)
 					B.box(mp[0], CEIL / 2, mp[1], 0.18, CEIL, 0.18, M.frame, {"collide": false})
 				am += step
-			var lp: Array = pos.call(mid, -3)
-			W.lightSources.append({"f": f, "x": lp[0], "y": f * C.H + 3.4, "z": lp[1], "color": Mat.col(0x6f8cff), "intensity": 6, "distance": 22, "on": true})
-			W.litZones.append({"f": f, "x": lp[0], "z": lp[1], "r": 4})
+			# lightning through the glass: dark on a storm night, these flare white just inside the
+			# window when it strikes (sky: light_pool skyFlash), one every 14 m along the wall
+			var nl := maxi(1, roundi(len / 14.0))
+			for k in nl:
+				var lp: Array = pos.call(s.a + len * (k + 0.5) / nl, -3)
+				W.lightSources.append({"f": f, "x": lp[0], "y": f * C.H + C.CEIL - 0.8, "z": lp[1], "color": Mat.col(0xdde6ff), "intensity": 1.2, "distance": 26, "on": true, "sky": true})
+				W.litZones.append({"f": f, "x": lp[0], "z": lp[1], "r": 4})
 		else:
 			B.box(wx, CEIL / 2, wz, dims[0], CEIL, dims[1], wallMat)
 
@@ -479,6 +495,7 @@ static func buildStreet(ctx: Dictionary, F: Frame, o: Dictionary) -> void:
 					F.box((x0 + 0.15 + d0) / 2, STORE_CEIL / 2, bz, d0 - x0 - 0.15, STORE_CEIL, 0.1, M.wallL[lv])
 					F.box((d1 + x0 + SW - 0.15) / 2, STORE_CEIL / 2, bz, x0 + SW - 0.15 - d1, STORE_CEIL, 0.1, M.wallL[lv])
 					F.box((d0 + d1) / 2, (2.3 + STORE_CEIL) / 2, bz, d1 - d0, STORE_CEIL - 2.3, 0.1, M.wallL[lv], {"collide": false})
+					if code == "B": WP.lockDoor(W, F, f, (d0 + d1) / 2, bz, d1 - d0, -s, M.steel)   # the storeroom's back way in
 					if code != "B": F.box((d0 + d1) / 2, 2.45, s * (SC + SD + 0.02), 0.5, 0.18, 0.02, M.exit, {"collide": false, "cast": false})
 			if code != "S" and code != "C" and code != "R" and code != "B":
 				F.box(cx, (STORE_CEIL + CEIL) / 2, fz, 11.1, CEIL - STORE_CEIL, 0.3, M.wallDark, {"collide": false, "ceil": true})
@@ -496,7 +513,7 @@ static func buildStreet(ctx: Dictionary, F: Frame, o: Dictionary) -> void:
 					WP.addDoor(W, F, f, "shutter", cx, s, 11.1)
 					WP.furnish(W, F, f, x0, s, C.STORE_STYLE[lv], M, rng, false, gname)
 				"w", "L", "O", "P", "F", "T":
-					var open := code == "O" or code == "P" or code == "F" or code == "T"
+					var open := code == "O" or code == "P" or code == "F"   # torch shops are shut: smash the glass to get in
 					var name: String
 					if code == "F": name = "ATLAS SPORTS"
 					elif code == "T": name = C.TORCH_SHOPS[lv % C.TORCH_SHOPS.size()]
@@ -504,6 +521,7 @@ static func buildStreet(ctx: Dictionary, F: Frame, o: Dictionary) -> void:
 						name = ctx.names[ctx.ni % ctx.names.size()]; ctx.ni += 1
 					var signMat = WP.sign(W, F, f, rng, cx, s, name, color, atlas, atlasMat, "bolt") if code == "T" else WP.sign(W, F, f, rng, cx, s, name, color, atlas, atlasMat)
 					WP.glassFront(W, F, f, x0, s, M, open)
+					if code == "T": W.doors[-1].smash = true   # ordinary shop glass, not the thick exit kind
 					var st: String
 					if code == "F": st = "start"
 					elif code == "T": st = "torch"
@@ -511,7 +529,10 @@ static func buildStreet(ctx: Dictionary, F: Frame, o: Dictionary) -> void:
 					else: st = C.STORE_STYLE[lv]
 					WP.furnish(W, F, f, x0, s, st, M, rng, open, name)
 					if lit:
-						WP.storeLight(W, F, f, cx, s, color, code != "T" and rng.next() < 0.4, signMat); WP.neonTrim(F, x0, s, color)
+						var flick: bool = code != "T" and rng.next() < 0.4   # drawn either way: the rng stream stays the same
+						# only a few stores still have their lights on overnight (the torch shops always do)
+						if code == "T" or _keepsLights(F, cx, s):
+							WP.storeLight(W, F, f, cx, s, color, flick, signMat); WP.neonTrim(F, x0, s, color)
 					if code == "T": WP.torchShop(W, F, f, x0, s, M, name)
 				"S": WP.buildService(W, F, B, f, x0, s, M, atlas, atlasMat, rng)
 				"C": WP.buildOps(W, F, f, x0, s, M, rng)
@@ -547,7 +568,6 @@ static func buildStreet(ctx: Dictionary, F: Frame, o: Dictionary) -> void:
 				WP.decor(ctx, F, x, 0, k)
 				for bz in [-(SC - 2.2), SC - 2.2]: WP.bench(F, x + 12, bz, M, true)
 			x += 24; k += 1
-		if ctx.style.decor == "food": WP.stringLights(F, o.len, SC, M)
 		if ctx.style.decor == "tech":
 			for z in [-3.2, 3.2]: F.box(o.len / 2, 0.012, z, o.len - 4, 0.02, 0.08, neonMat(0x3fd8ff), {"collide": false, "cast": false})
 		directory(F, 30, -(SC - 3.5), M, f)
@@ -555,6 +575,14 @@ static func buildStreet(ctx: Dictionary, F: Frame, o: Dictionary) -> void:
 		x = 12.0
 		while x < o.len - 6:
 			WP.bench(F, x, 0, M, true); x += 24
+	# planters along both edges of the corridor, in front of every other pillar (not at the
+	# gallery passages, nor where the benches stand)
+	x = 12.0
+	var pk := f
+	while x < o.len - 4:
+		if not passage.call(x):
+			for pz in [-(SC - 1.3), SC - 1.3]: WP.borderPlanter(F, x, pz, M, pk); pk += 1
+		x += 24
 	clutter(ctx, F, o, passage)
 	x = 8.0
 	while x < o.len:
@@ -597,6 +625,7 @@ static func buildStaffDoor(ctx: Dictionary, F: Frame, x0: float, s: int) -> void
 	var cx := x0 + 6
 	var Z := func(d: float) -> float: return s * (SC + d)
 	WP.wallFront(F, x0, s, M, 2.2)
+	WP.lockDoor(W, F, f, cx, s * SC, 2.2, s, M.steel)   # a refuge: shut and lock it from inside
 	WP.sign(W, F, f, rng, cx, s, "STAFF ONLY · NO ENTRY", null, ctx.atlas, ctx.atlasMat)
 	F.floorPlane({"minX": x0 + 0.15, "maxX": x0 + 11.85, "minZ": minf(Z.call(0), Z.call(SD)), "maxZ": maxf(Z.call(0), Z.call(SD))}, M.concrete, 0.01, 3)
 	# a storeroom: shelving with boxes along both sides, a pallet, a cage trolley
@@ -631,6 +660,7 @@ static func buildRestrooms(ctx: Dictionary, F: Frame, x0: float, s: int) -> void
 	F.box(x0 + 6, (STORE_CEIL + CEIL) / 2, fz, 11.1, CEIL - STORE_CEIL, 0.3, M.wallDark, {"collide": false, "ceil": true})
 	F.box(x0 + 6, STORE_CEIL / 2, s * (SC + D / 2), 0.2, STORE_CEIL, D - 0.3, M.tile)
 	for e in [[x0 + 2.4, "WOMEN"], [x0 + 9.6, "MEN"]]: WP.plainSign(F, e[0], 3.0, s * (SC - 0.17), 0.0 if s < 0 else PI, e[1], "#cfe8ff", 1.6, 0.45)
+	for dx in [2.4, 9.6]: WP.lockDoor(W, F, f, x0 + dx, fz, 1.6, s, M.stall)   # each side locks from inside
 	for half in [0, 1]:
 		var hx0: float = x0 + half * 6
 		var men: bool = half == 1
@@ -659,6 +689,14 @@ static func buildRestrooms(ctx: Dictionary, F: Frame, x0: float, s: int) -> void
 		var p := F.pt(hx0 + 3, Z.call(6.5))
 		W.lightSources.append({"f": f, "x": p.x, "y": f * C.H + STORE_CEIL - 0.4, "z": p.z, "color": Mat.col(0xe0fff0), "intensity": 10, "distance": 10, "on": true, "flicker": "dying" if rng.next() < 0.5 else "strobe", "signMat": mat})
 		F.wander(hx0 + 3, Z.call(5))
+
+## Of the stores with lit signs, about one in five left its lights on: a fixed hash of where the
+## store is (not the world rng, so the rest of the layout doesn't shift).
+const LIGHTS_ON := 0.2
+static func _keepsLights(F, cx: float, s: float) -> bool:
+	var p = F.pt(cx, s * SC)
+	var h := sin(p.x * 12.9898 + p.z * 78.233 + F.B.f * 37.719) * 43758.5453
+	return h - floor(h) < LIGHTS_ON
 
 static func exitSign(F, x: float, y: float, z: float, ry: float, M: Dictionary) -> void:
 	var m := Geo.mesh_node(Geo.plane(1.0, 0.38), M.exit); m.position = Vector3(x, y, z); m.rotation.y = ry; F.add(m, true)
@@ -736,6 +774,7 @@ static func vending(ctx: Dictionary, F, x: float, z: float, side: int) -> void:
 	F.box(x - 0.12, 1.15, z - side * 0.41, 0.6, 1.3, 0.02, mat, {"collide": false, "cast": false})
 	var p: Dictionary = F.pt(x, z - side * 0.9)
 	W.lightSources.append({"f": f, "x": p.x, "y": f * C.H + 1.2, "z": p.z, "color": Mat.col(0x9fd0ff), "intensity": 3, "distance": 6, "on": true, "flicker": "dying" if dying else false, "signMat": mat})
+	W.vendings.append({"f": f, "x": p.x, "z": p.z, "left": 1})   # snacks behind the glass: food for you (main.gd eatAt)
 
 # ---- split levels and mezzanines ---------------------------------------------------------------
 ## Walkable raised surfaces (stairs, cinema tiers, platforms, decks) are colliders flagged `walk`:
@@ -877,7 +916,7 @@ static func buildCorner(ctx: Dictionary, g: Dictionary) -> void:
 	var name: String = e[0]
 	var color: int = e[1]
 	var icon: String = e[2]
-	var ns := neonSign(rng, f, name, color, {"w": 6, "h": 1.5, "icon": icon})
+	var ns := neonSign(rng, f, name, color, {"w": 6, "h": 1.5, "icon": icon, "lazy": true})
 	var fl: bool = rng.next() < 0.3
 	neonFlick(ns, fl)
 	var mesh: MeshInstance3D = ns.mesh
@@ -946,7 +985,7 @@ static func buildAnchor(ctx: Dictionary, a: Dictionary) -> void:
 	for g in gaps: A.box((g[0] + g[1]) / 2, (4.6 + CEIL) / 2, 0.15, g[1] - g[0], CEIL - 4.6, 0.3, M.wallDark, {"collide": false})
 	var brand: String = {"cinema": "Starlight Cinemas", "arcade": "Pixel Palace" if f == C.TOP else "Game On Arcade", "foodhall": "The Food Hall", "market": "Fresh Mart", "dept": C.ANCHOR_BRANDS[a.k]}[type]
 	var bcol: int = {"cinema": 0xff3fa4, "arcade": 0x3fd8ff, "foodhall": 0xffcc55, "market": 0x9cff8a, "dept": [0xffd27a, 0xff3fa4, 0x3fd8ff, 0xffb36b, 0xa070ff, 0x9cff8a, 0xff6a3d, 0x8ff0ff][a.k]}[type]
-	var so := {"w": 14, "h": 2.2}
+	var so := {"w": 14, "h": 2.2, "lazy": true}
 	if type == "cinema": so.icon = "star"
 	elif type == "arcade": so.icon = "bolt"
 	elif type == "foodhall": so.icon = "fork"
@@ -989,13 +1028,10 @@ static func buildAnchor(ctx: Dictionary, a: Dictionary) -> void:
 static func hangSign(A, x: float, z: float, text: String, ry: float = PI) -> void:
 	for r in [ry, ry + PI]: WP.plainSign(A, x, 4.6, z + (-0.03 if r == ry else 0.03), r, text, "#e8dcc0", 4.2, 0.7)
 
+## A shop mannequin on a small plinth, facing the store front.
 static func mannequin(A, x: float, z: float, M: Dictionary, rng) -> void:
-	var body := Geo.mesh_node(Geo.capsule(0.2, 0.95, 4, 10), M.mannequin)
-	var head := Geo.mesh_node(Geo.sphere(0.13, 10, 8), M.mannequin)
-	body.position = Vector3(x, 1.15, z); head.position = Vector3(x, 1.95, z)
-	A.box(x, 1.3, z, 0.48, 0.65, 0.3, M.products[int(floor(rng.next() * M.products.size()))], {"collide": false})
-	A.box(x, 0.05, z, 0.5, 0.1, 0.5, M.frame, {"opaque": false})
-	A.add(body); A.add(head)
+	A.box(x, 0.05, z, 0.62, 0.1, 0.62, M.frame, {"opaque": false})
+	WP.mannequin(A, x, z, 0.1, PI, rng.next())
 
 static func _cpt(p: Dictionary, y: float) -> Dictionary:
 	return {"x": p.x, "z": p.z, "y": y}
@@ -1157,7 +1193,7 @@ static func foodHallInside(H2: Dictionary, store: Dictionary) -> void:
 			var x := 22.3 if side else 1.7
 			A.box(x, 0.55, z, 1.4, 1.1, 8, M.counter, {"opaque": "low"})
 			A.box(23.4 if side else 0.6, 2.4, z, 0.4, 4.8, 8, M.wallDark)
-			var sg := neonSign(rng, f, name, color, {"w": 5.5, "h": 1.4})
+			var sg := neonSign(rng, f, name, color, {"w": 5.5, "h": 1.4, "lazy": true})
 			var sfl: bool = rng.next() < 0.35
 			neonFlick(sg, sfl)
 			sg.mesh.position = Vector3(23.15 if side else 0.85, 3.9, z); sg.mesh.rotation.y = -PI / 2 if side else PI / 2; A.add(sg.mesh)
@@ -1174,20 +1210,20 @@ static func foodHallInside(H2: Dictionary, store: Dictionary) -> void:
 		z += 13
 	# split level: a raised seating terrace across the back, broad steps up from the hall
 	var TT := 1.2
-	var tz0 := 52.0
+	var tz0 := 54.0   # back far enough for the escalator up (it lands at 34 + C.RUN)
 	A.box(12, TT / 2, (tz0 + D - 0.3) / 2, 14.8, TT, D - 0.3 - tz0, M.stone, {"collide": false})
 	A.floorPlane({"minX": 4.6, "maxX": 19.4, "minZ": tz0, "maxZ": D - 0.3}, M.wood, TT + 0.004, 3)
 	walkC(A.collider(4.6, 19.4, tz0, D - 0.3, TT, false))
 	stairs(A, M, "z", tz0 - 2.4, tz0, 7, 17, 0, TT, M.stone, false)
 	for x in [5.8, 18.2]: WP.planterTree(A, x, tz0 + 0.8, M, rng, false, TT)
-	for t in [[8, 55.5], [12, 55.5], [16, 55.5], [8, 59.5], [12, 59.5], [16, 59.5]]:
+	for t in [[8, 56.5], [12, 56.5], [16, 56.5], [8, 60.2], [12, 60.2], [16, 60.2]]:
 		var x: float = t[0]; var tz: float = t[1]
 		A.box(x, TT + 0.74, tz, 1.0, 0.05, 1.0, M.wood, {"collide": false})
 		A.box(x, TT + 0.37, tz, 0.1, 0.74, 0.1, M.steel, {"collide": false})
 		for dx in [-0.8, 0.8]:
 			if rng.next() < 0.8: A.box(x + dx, TT + 0.45, tz, 0.42, 0.9, 0.42, M.metal, {"collide": false})
 		walkC(A.collider(x - 1.0, x + 1.0, tz - 0.6, tz + 0.6, TT + 0.8, false))
-	W.lightSources.append(_at(A.pt(12, 57), {"f": f, "y": f * C.H + TT + 3.2, "color": Mat.col(0xffb36b), "intensity": 5, "distance": 11, "on": true, "flicker": "dying" if rng.next() < 0.4 else false}))
+	W.lightSources.append(_at(A.pt(12, 58), {"f": f, "y": f * C.H + TT + 3.2, "color": Mat.col(0xffb36b), "intensity": 5, "distance": 11, "on": true, "flicker": "dying" if rng.next() < 0.4 else false}))
 	# long communal tables
 	z = 8.0
 	while z < 47:
@@ -1235,12 +1271,10 @@ static func cinemaInside(H2: Dictionary, store: Dictionary) -> void:
 	while z < D - 2:
 		for px in [0.36, Wd - 0.36]: A.box(px, 4.2, z, 0.08, 2.6, 3.2, M.fabric, {"collide": false, "cast": false})
 		z += 4
-	# the screen, on a black masking wall: still flickering with the last frame of the film
+	# the screen, on a black masking wall: switched off, a pale grey sheet that only shows in a beam
 	A.box(12, CEIL / 2, LZ + 0.35, 17.6, CEIL, 0.1, M.wallDark, {"collide": false})
-	var mat := Mat.basic({"color": 0x8e9ab0, "toneMapped": false, "fog": false}) # glows through the dark from the back row
+	var mat := Mat.std({"color": 0x5a5e66, "roughness": 0.95})
 	A.box(12, 3.65, LZ + 0.42, 17, 5.5, 0.04, mat, {"collide": false, "cast": false})
-	W.neonMats.append({"mat": mat, "f": f, "flicker": true})
-	W.lightSources.append(_at(A.pt(12, LZ + 6), {"f": f, "y": f * C.H + 3.5, "color": Mat.col(0x9fb0d0), "intensity": 16, "distance": 34, "on": true, "flicker": true}))
 	# stadium seating: rows every 1.3 m, each a little higher than the last, more so toward the back
 	var Z0 := 27.0
 	var ROW := 1.3
@@ -1264,7 +1298,10 @@ static func cinemaInside(H2: Dictionary, store: Dictionary) -> void:
 			walkC(A.collider(x0, x1, sz - 0.3, sz + 0.4, h + 0.95, false))
 		for sx in [1.15, 12, 22.85]: A.box(sx, h + 0.03, z0 + 0.05, 0.3, 0.04, 0.06, led, {"collide": false, "cast": false}) # step lights
 	# the front: a flat strip before the first row, exit signs by the doors, the projection booth window
-	for d in doors: exitSign(A, (d[0] + d[1]) / 2, 3.1, LZ + 0.17, 0, M)
+	for d in doors:
+		exitSign(A, (d[0] + d[1]) / 2, 3.1, LZ + 0.17, 0, M)
+		# on the emergency battery: a faint green glow over each way out, all you see in the dark
+		W.lightSources.append(_at(A.pt((d[0] + d[1]) / 2, LZ + 1.2), {"f": f, "y": f * C.H + 2.9, "color": Mat.col(0x6aff9a), "intensity": 4, "distance": 9, "on": true, "keep": true}))
 	var booth := Mat.basic({"color": 0x2a3550, "toneMapped": false})
 	A.box(12, CEIL - 0.7, D - 0.33, 2.4, 0.8, 0.04, booth, {"collide": false, "cast": false})
 	W.lightSources.append(_at(A.pt(12, D - 3), {"f": f, "y": f * C.H + CEIL - 1.2, "color": Mat.col(0x5a6f9a), "intensity": 4, "distance": 14, "on": true, "flicker": "dying", "signMat": booth}))

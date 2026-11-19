@@ -14,7 +14,11 @@ func _ready() -> void:
 		for i in 10: await get_tree().process_frame
 		DisplayServer.window_set_size(Vector2i(1600, 900))
 	args.erase("--fullscreen")
-	var s = load(args[0]).new()
+	# a script that doesn't load (a parse error) must end the run, not leave the game running
+	var scr = load(args[0]) if ResourceLoader.exists(args[0]) else null
+	if scr == null or not (scr is Script) or not scr.can_instantiate():
+		push_error("runner: can't load %s" % args[0]); print("FAIL can't load ", args[0]); get_tree().quit(3); return
+	var s = scr.new()
 	if s is Node: add_child(s)
 	var code = await s.run(self, args.slice(1))
 	get_tree().quit(code if code is int else 0)

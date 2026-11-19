@@ -316,10 +316,11 @@ func readPosterFn() -> void:
 # ---------------------------------------------------------------- the panel
 func openPuzzle(id: String) -> void:
 	seen[id] = true
+	var run: int = main.runId   # the panel reports a solve 0.9 s late: not into the next run (B37)
 	var d := {"id": id, "type": "", "title": "%s · %d/10" % [TITLES[id], ORDER.find(id) + 1], "html": "", "data": {},
-		"onSolve": func(): main.puzzleSolved(id),
+		"onSolve": func(): if main.runId == run: main.puzzleSolved(id),
 		"onWrong": func(kind): main.puzzleWrong(id, kind),
-		"onBeep": func(_i): main.audio.blip(),
+		"onBeep": func(_i): main.hud.ui("keypad"),
 		"hintsUsed": hintLevel.get(id, 0), "hintMax": HINTS,
 		"hint": func(lv: int) -> String:
 			hintLevel[id] = maxi(hintLevel.get(id, 0), lv)
@@ -392,9 +393,9 @@ func hint(id: String, lv: int) -> String:
 			match lv:
 				1: return "\"Tonight's headliner\" is the star of tonight's show at the mall. The password is a name, %d letters." % data.lion.length()
 				2: return "You read it on the poster: the star is <b>%s</b>." % data.lion if readPoster \
-					else "There's a <b>show poster</b> on an easel in %s, next to the plaque. It's marked on your map." % atrium
+					else "There's a <b>show poster</b> on an easel in %s, next to the plaque.%s" % [atrium, " It's marked on your map." if main.G.hasMap else ""]
 				_: return "Type <b>%s</b>." % data.lion if readPoster \
-					else "Read the show poster (map marker <b>Poster</b>): the big name under \"starring\" is the password. It starts with <b>%s</b>." % data.lion[0]
+					else "Read the show poster (%s): the big name under \"starring\" is the password. It starts with <b>%s</b>." % ["map marker <b>Poster</b>" if main.G.hasMap else "in %s" % atrium, data.lion[0]]
 		"radio":
 			var t: Dictionary = data.radio
 			match lv:
@@ -407,11 +408,12 @@ func hint(id: String, lv: int) -> String:
 				if not notesFound[i]: missing.append(C.FLOOR_NAME[noteFloors[i]])
 			match lv:
 				1:
-					if missing.size(): return "The guard tore the combination into three scraps and left them on <b>shop counters</b>: still missing on %s. Each is marked <b>Note</b> on your map." % ", ".join(missing)
+					if missing.size(): return "The guard tore the combination into three scraps and left them on <b>shop counters</b>: still missing on %s.%s" % [", ".join(missing), " Each is marked <b>Note</b> on your map." if main.G.hasMap else ""]
 					return "You have all three scraps. Put each number on its own dial, in order: 1st, 2nd, 3rd."
 				2: return "Each scrap writes its number differently: the 1st in digits, the 2nd in <b>Roman numerals</b> (X = 10, V = 5, I = 1, IV = 4, IX = 9), the 3rd spelled out in words."
 				_:
-					if missing.size() == 3: return "Find the scraps first: follow the <b>Note</b> markers on your map (%s). The dial numbers are on them." % ", ".join(missing)
+					if missing.size() == 3: return ("Find the scraps first: follow the <b>Note</b> markers on your map (%s). The dial numbers are on them." if main.G.hasMap \
+						else "Find the scraps first, on shop counters on %s. The dial numbers are on them.") % ", ".join(missing)
 					var parts: Array = []
 					for i in 3: parts.append("%02d" % data.combo[i] if notesFound[i] else "??")
 					return "Dial <b>%s</b>.%s" % [" – ".join(parts), "" if missing.is_empty() else " The ?? scraps are still out there."]
@@ -503,4 +505,9 @@ func markers(step: int) -> Array:
 		12:
 			if hasFlare: p.call(C.ROOF, C.HELIPAD.x, C.HELIPAD.z, "Helipad")
 			else: p.call(C.ROOF, FLARES.x, FLARES.z, "Flares")
+	# the hints point at these as soon as you've tried the console or the safe, whatever the step (B36)
+	if step != 4 and seen.has("login") and not solved.login and not readPoster: p.call(POSTER.f, POSTER.x, POSTER.z, "Poster")
+	if step != 6 and seen.has("safe") and not solved.safe:
+		for q in main.pickups:
+			if q.type == "note" and not q.taken: p.call(q.f, q.x, q.z, "Note")
 	return m

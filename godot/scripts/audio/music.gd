@@ -36,11 +36,7 @@ func _init(audio: AudioEngine = null) -> void:
 func start() -> void:
 	if started or a == null or not a.ctx: return
 	started = true
-	# music bypasses the 3D mix but goes through the master compressor
-	var bi := AudioServer.get_bus_index("Music")
-	if bi == -1:
-		AudioServer.add_bus(); bi = AudioServer.bus_count - 1; AudioServer.set_bus_name(bi, "Music")
-	AudioServer.set_bus_send(bi, "Master"); AudioServer.set_bus_volume_db(bi, linear_to_db(0.8))
+	_bus()
 	# a child of the engine, so audio.suspend() pauses the music too (same AudioContext in the JS)
 	if not is_inside_tree(): a.add_child(self)
 	if not a.is_ancestor_of(self): a._linked.append(self)
@@ -54,6 +50,30 @@ func start() -> void:
 		el.stream_paused = a.suspended
 		layers[nm] = {"el": el, "g": 0.0, "v": 0.0, "tc": 2.0}
 	sting = load("res://assets/audio/music/sting.mp3")
+
+## The Music bus (made on first use, so the title theme at launch plays on it too, B43): music
+## bypasses the 3D mix but goes through the master compressor.
+static func _bus() -> void:
+	if AudioServer.get_bus_index("Music") != -1: return
+	AudioServer.add_bus(); var bi := AudioServer.bus_count - 1; AudioServer.set_bus_name(bi, "Music")
+	AudioServer.set_bus_send(bi, "Master"); AudioServer.set_bus_volume_db(bi, linear_to_db(0.8))
+
+## A new run (restart or load): every layer silent at once, not faded out from the last run's
+## chase (the gains don't move while the engine is suspended, B29); stingers cut.
+func reset() -> void:
+	for k in target: target[k] = 0.0
+	for nm in layers:
+		var L: Dictionary = layers[nm]
+		L.g = 0.0; L.v = 0.0
+		L.el.volume_db = -80.0
+	chaseQuietT = 99.0
+	for c in get_children():
+		if c is AudioStreamPlayer and c != _theme and not _isLayer(c): c.queue_free()
+
+func _isLayer(el) -> bool:
+	for nm in layers:
+		if layers[nm].el == el: return true
+	return false
 
 ## JS set(state)
 func setTarget(state: Dictionary) -> void:
@@ -101,7 +121,7 @@ func stinger(kind := "spotted") -> void:
 # ---------- themes: title screen (loops), rescue and caught (once). While one plays, the in-game
 # layers are held silent. They work before start() too (the title plays before the first click).
 const THEMES := {"title": "res://assets/audio/music/title.mp3", "win": "res://assets/audio/music/win.mp3", "death": "res://assets/audio/music/death.mp3"}
-const THEME_LEVEL := {"title": 0.7, "win": 0.75, "death": 0.95}
+const THEME_LEVEL := {"title": 0.875, "win": 0.75, "death": 0.95}
 var themeName := ""
 var _theme: AudioStreamPlayer = null
 var stingGood: AudioStream
@@ -113,7 +133,7 @@ func theme(nm: String) -> void:
 	var s: AudioStream = load(THEMES[nm]).duplicate()
 	s.set("loop", nm == "title")
 	var p := AudioStreamPlayer.new()
-	p.bus = "Music" if AudioServer.get_bus_index("Music") != -1 else "Master"
+	_bus(); p.bus = "Music"
 	p.stream = s; p.volume_db = linear_to_db(THEME_LEVEL[nm])
 	add_child(p); p.play()
 	_theme = p; themeName = nm

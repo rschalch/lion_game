@@ -15,8 +15,8 @@ func run(root: Node, args: Array):
 	main.hud.showEl("pause", false)
 	main.quality.auto = false
 	var c: Dictionary = main.world.cage
-	main.G.pro.cage = true; main.G.pro.left = 999.0
-	main.player.reset({"f": c.f, "x": c.x - 6.5, "z": c.z + 1.5, "yaw": -PI / 2 + 0.2}); main.player.pitch = -0.05
+	main.G.pro.cage = true
+	main.player.reset({"f": c.f, "x": c.x - (c.bx + 6.0), "z": c.z + 1.5, "yaw": -PI / 2 + 0.2}); main.player.pitch = -0.05
 	main.player.flashlight = true; main.player.battery = 1.0
 	for i in 90: await root.get_tree().process_frame
 	await load("res://tests/shot.gd").save(root, "%s/cage_glare.png" % out)

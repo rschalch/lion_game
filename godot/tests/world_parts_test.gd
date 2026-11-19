@@ -22,8 +22,10 @@ func _mats() -> Dictionary:
 	M.cars = [0x8a1c1c, 0x1c3a6a, 0x2a2a2a, 0xb8b8b8, 0xe0e0e0, 0x2a4a2a, 0x5a4a2a, 0x3a3a5a].map(func(c): return Mat.std({"color": c, "roughness": 0.35, "metalness": 0.6}))
 	for k in ["storeFloor", "products", "sofa", "play", "fruit", "rug", "poster", "vend", "cabinet"]:
 		M[k] = [0xd8423a, 0x2f8fd8, 0xf2c230, 0x3ab05a, 0xa050d0].map(func(c): return Mat.std({"color": c}))
-	M.fixtures = []
-	for f in C.ROOF + 1: M.fixtures.append(Mat.std({"color": 0x3a3a3a}))
+	M.fixtures = []; M.ceilings = []
+	for f in C.ROOF + 1:
+		M.fixtures.append(Mat.std({"color": 0x3a3a3a}))
+		M.ceilings.append(Mat.std({"color": 0x232325}))
 	return M
 
 func _W(root: Node3D) -> Dictionary:
@@ -92,10 +94,12 @@ func run(root: Node, args: Array):
 		var ctx := {"M": M, "rng": rng, "style": {"decor": kind}, "W": W, "f": 2}
 		WP.decor(ctx, Frame.new(W.floors[2], C.PLAZA, 0, 0), 30, 0, 3)
 	var F2 := Frame.new(W.floors[2], 0, C.PLAZA, 1)
-	WP.stringLights(F2, 60, World.SC, M)
 	WP.glassFront(W, F2, 2, 0, -1, M, true); WP.glassFront(W, F2, 2, 12, -1, M, false)
 	var sm = WP.sign(W, F2, 2, rng, 6, -1, "NEON TEST", 0xff3fa4, atlas, atlasMat)
-	check(sm is StandardMaterial3D, "neon sign mat")
+	# a steady sign is on a shared atlas page and returns no material, so its store light can't dim
+	# the page (BUGS.md B24); a flickering one returns its own
+	var nm: Dictionary = W.neonMats.back()
+	check(nm.mat is StandardMaterial3D and (sm == nm.mat if nm.flicker else sm == null), "neon sign mat (flicker %s)" % nm.flicker)
 	check(WP.sign(W, F2, 2, rng, 18, -1, "PLAIN", null, atlas, atlasMat) == null, "atlas sign")
 	WP.sign(W, F2, 2, rng, 30, -1, "VOLT", 0x3fd8ff, atlas, atlasMat, "bolt")
 	WP.storeLight(W, F2, 2, 6, -1, 0xff3fa4, true, sm); WP.neonTrim(F2, 0, -1, 0xff3fa4)
@@ -130,7 +134,7 @@ func run(root: Node, args: Array):
 	if DisplayServer.get_name() != "headless": # the dummy renderer keeps no instance transforms
 		check(is_equal_approx(tr.origin.y, C.H + WP.DOOR_H / 2 + 2.4) and is_equal_approx(tr.basis.get_scale().x, 11.1), "shutter lift/scale")
 	WP.buildOutside(world)
-	check(world.get_node_or_null("Sky") != null and world.get_node_or_null("CityLights") != null and world.get_node_or_null("Stars") != null, "outside nodes")
+	check(world.get_node_or_null("Sky") != null and world.get_node_or_null("CityLights") != null, "outside nodes")
 	var meshes := 0
 	for b in W.floors: meshes += b.group.get_child_count() + b.ceilGroup.get_child_count()
 	print("lights ", W.lightSources.size(), " nodes ", meshes)

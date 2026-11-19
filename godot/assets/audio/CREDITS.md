@@ -76,12 +76,16 @@ Spoken with **ElevenLabs** text to speech (`eleven_v4`), generated once on 2026-
 
 | Folder | Source | License | Use in game |
 | --- | --- | --- | --- |
-| tile | "Footsteps on Hard Tile Floor" (R10-05), Red Library: Footsteps 1 (USC Cinema / Sunset Editorial), https://archive.org/details/Red_Library_Footsteps_1 | CC0 | mall corridors |
-| store | "Steady Light Steps" (R10-25), same collection | CC0 | inside stores |
-| gravel | "Walking Outside on Gravel" (R10-08), same collection | CC0 | the roof |
-| metal | "fboots on aluminum ladder 01" by Eelke (freesound 462598), via OpenGameArt "footsteps on different surfaces" | CC BY 3.0 | escalators and ladders |
+| tile, tile_run, tile_sneak | ElevenLabs sound effects (2026-11-19, commercial license): walking, running and sneaking in sneakers on polished tile | ElevenLabs | mall corridors |
+| store | ElevenLabs: walking on a shop's short-pile carpet | ElevenLabs | inside stores |
+| metal | ElevenLabs: climbing a stopped metal escalator | ElevenLabs | escalators and ladders |
+| gravel | "Walking Outside on Gravel" (R10-08), Red Library: Footsteps 1 (USC Cinema / Sunset Editorial), https://archive.org/details/Red_Library_Footsteps_1 | CC0 | the roof |
 
-Individual steps were sliced automatically from the continuous recordings (onset detection), normalized, and encoded as mono MP3.
+Individual steps were sliced automatically from the continuous clips (onset detection; for the ElevenLabs ones `python3 tools/elevenlabs/post.py steps`), levelled, and encoded as mono MP3.
+
+## Interface sounds (`audio/ui/*`)
+
+ElevenLabs sound effects (2026-11-19, commercial license; `post.py ui`): menu hover, select and back, picking something up, a new objective, keypad beeps, a code accepted or rejected, and the map.
 
 ## Break-in sounds (`audio/sfx/*`)
 
@@ -98,3 +102,7 @@ Kenney "Impact Sounds" (https://kenney.nl/assets/impact-sounds), **CC0**. The `i
 ## Fonts (neon signs, via Google Fonts)
 
 Pacifico, Yellowtail, Monoton, Tilt Neon, Kaushan Script and Righteous, all under the SIL Open Font License 1.1, loaded from fonts.googleapis.com.
+
+## Storm and glass (`weather/`)
+
+ElevenLabs sound effects, generated once on 2026-11-19 (Creator plan, commercial license). The prompts are in `tools/elevenlabs/sfx_audition.json` and the processing is `python3 tools/elevenlabs/post.py storm`. `rain_in` and `rain_out` loop seamlessly (the last 2.5 s are crossfaded into the start). Every clip is loudness-normalized. The files are the shop-window smashes `glass_0..2` and the vending-machine pane `glass_small`. The thunder (`thunder_far_0..2`, `thunder_close_0..2`) is a second round from the same day (`tools/elevenlabs/thunder_audition.json`, deep booms and rolls; the first round's close claps sounded like sparks), low-passed at 5 kHz with a little extra bass.

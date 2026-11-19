@@ -1,0 +1,12 @@
+{
+  "out_dir": "tools/elevenlabs/audition/thunder",
+  "defaults": {"sfx": {"prompt_influence": 0.7}},
+  "items": [
+    {"id": "close_1", "kind": "sfx", "duration": 9.0, "text": "A massive, terrifying thunderclap right overhead: an enormous deep explosive boom that shakes the building, then a long heavy low rumble rolling away. Deep bass, cinematic, horror. No crackle, no rain, no music."},
+    {"id": "close_2", "kind": "sfx", "duration": 9.0, "text": "Huge violent thunder strike very close: a deep, powerful booming blast like the sky splitting, with a long menacing low growling roll afterwards. Heavy sub bass, dark and frightening. No rain, no music."},
+    {"id": "close_3", "kind": "sfx", "duration": 8.0, "text": "Extremely loud close thunder: one gigantic deep boom followed by heavy rolling rumbles echoing between city buildings. Low, booming, scary storm. No rain, no music."},
+    {"id": "far_1", "kind": "sfx", "duration": 10.0, "text": "Distant thunder: a long, deep, ominous rolling rumble growing and fading across the sky, very low bass, dark stormy night. No rain, no music."},
+    {"id": "far_2", "kind": "sfx", "duration": 10.0, "text": "Far-off thunder rolling for a long time, a deep low growl of the storm that swells and slowly dies away, heavy and menacing. No rain, no music."},
+    {"id": "far_3", "kind": "sfx", "duration": 9.0, "text": "A heavy distant thunder roll: deep booming rumble rumbling across the city from miles away, low and threatening. No rain, no music."}
+  ]
+}

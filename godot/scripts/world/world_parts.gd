@@ -49,9 +49,8 @@ static func decor(ctx: Dictionary, F, x: float, z: float, k: int) -> void:
 			var a := i * 2.1 + k
 			var mx := x + cos(a) * 1.1
 			var mz := z + sin(a) * 1.1
-			_put(F, Geo.capsule(0.22, 1.0, 4, 10), M.mannequin, mx, 1.3, mz)
-			_put(F, Geo.sphere(0.14, 10, 8), M.mannequin, mx, 2.12, mz)
-			F.box(mx, 1.45, mz, 0.52, 0.7, 0.32, M.products[_rnd(rng, M.products.size())], {"collide": false})
+			# two figures and a tailor's dummy, all looking out from the podium
+			mannequin(F, mx, mz, 0.3, atan2(cos(a), sin(a)), rng.next(), "dressform" if i == 2 else "figure")
 		F.collider(x - 1.4, x + 1.4, z - 1.4, z + 1.4, 2.2, true)
 	elif kind == "tech": # video totems
 		F.box(x, 2.0, z, 1.2, 4.0, 1.2, M.frame)
@@ -85,17 +84,6 @@ static func decor(ctx: Dictionary, F, x: float, z: float, k: int) -> void:
 		F.box(x, 2.35, z + 1.6, 3.4, 0.08, 0.9, M.play[(k + 2) % M.play.size()], {"collide": false})
 		for dx in [-1.9, 1.9]: _put(F, Geo.cylinder(0.4, 0.4, 0.3, 12), M.tyre, x + dx, 0.4, z + 1.2, PI / 2)
 
-static func stringLights(F, length: float, sc: float, M: Dictionary) -> void:
-	var bulb := World.neonMat(0xffd8a0)
-	var x := 4.0
-	while x < length:
-		for i in 15:
-			var t := i / 14.0
-			var z := -sc + 0.8 + t * (2 * sc - 1.6)
-			var y := C.CEIL - 0.4 - sin(t * PI) * 1.2
-			F.box(x, y, z, 0.1, 0.1, 0.1, bulb, {"collide": false, "cast": false, "ceil": true})
-		x += 8
-
 ## Outdoor & torch shop: shelves of flashlights and a lit display case you can see from the corridor.
 static func torchShop(W: Dictionary, F, f: int, x0: float, s: float, M: Dictionary, name: String) -> void:
 	var SC: float = World.SC
@@ -103,14 +91,71 @@ static func torchShop(W: Dictionary, F, f: int, x0: float, s: float, M: Dictiona
 	var Z := func(d: float) -> float: return s * (SC + d)
 	F.box(cx, 0.55, Z.call(2.2), 4.2, 1.1, 1.1, M.glass, {"opaque": false})
 	F.box(cx, 0.5, Z.call(2.2), 4.0, 1.0, 1.0, M.frame, {"collide": false})
-	for i in 9:
-		var zz: float = Z.call(2.2) + (0.2 if i % 2 else -0.2)
-		_put(F, Geo.cylinder(0.045, 0.06, 0.36, 10), M.frame, cx - 1.6 + i * 0.4, 1.18, zz, 0, 0, PI / 2)
-		_put(F, Geo.circle(0.055, 12), M.torch, cx - 1.6 + i * 0.4 + 0.185, 1.18, zz, 0, PI / 2)
+	# the display: one tidy row of flashlights along the back of the case, all pointing out at you;
+	# the front of the case is left clear for the ones you can take (main.gd _placePickups)
+	for i in 7:
+		var tx := cx - 1.5 + i * 0.5
+		var d0 := 2.55   # depth of the body's centre; the head is towards the front (smaller depth)
+		_put(F, Geo.cylinder(0.03, 0.03, 0.26, 10), M.frame, tx, 1.135, Z.call(d0), s * PI / 2, 0, 0)
+		_put(F, Geo.cylinder(0.03, 0.055, 0.07, 12), M.frame, tx, 1.135, Z.call(d0 - 0.165), s * PI / 2, 0, 0)
+		_put(F, Geo.cylinder(0.058, 0.058, 0.045, 12), M.metal, tx, 1.135, Z.call(d0 - 0.22), s * PI / 2, 0, 0)
+		_put(F, Geo.circle(0.055, 12), M.torch, tx, 1.135, Z.call(d0 - 0.245), 0, PI if s > 0 else 0.0)
 	var p = F.pt(cx, Z.call(2.2))
 	var q = F.pt(cx, Z.call(1.0))
 	W.lightSources.append({"f": f, "x": p.x, "y": f * C.H + 1.6, "z": p.z, "color": Mat.col(0xfff0c0), "intensity": 10, "distance": 9, "on": true})
-	W.torchShops.append({"f": f, "name": name, "x": p.x, "z": p.z, "door": q})
+	outdoorGear(F, x0, s, M)
+	var bp = F.pt(x0 + 6.47, Z.call(6.0))   # a spare battery on the middle shelf, aisle side
+	W.torchShops.append({"f": f, "name": name, "x": p.x, "z": p.z, "door": q, "battery": {"x": bp.x, "y": 1.2, "z": bp.z}})
+
+static var _gear: Dictionary = {}
+## The rest of an outdoor shop's stock, round the shelves furnish() put up (three 6.5 m shelf units
+## at x0 + 2.6 / 6 / 9.4, 4.25..10.75 m deep; the counter at the back): a pitched dome tent with
+## camp chairs by it, a kayak on the side wall, sleeping-bag rolls, rucksacks and lanterns on the
+## shelf tops, rope coils and water bottles, gas canisters by the counter.
+static func outdoorGear(F, x0: float, s: float, M: Dictionary) -> void:
+	if _gear.is_empty():
+		var cols := {"tent": 0x3f7a3a, "tent2": 0xd8762a, "bagA": 0x2a5a9a, "bagB": 0xb83a2a, "bagC": 0x4a6a2a, "pack": 0x5a4a3a,
+				"pack2": 0x2a3a5a, "kayak": 0xe8a020, "rope": 0xd8c070, "bottle": 0x5ab0d8, "gas": 0x2a6ad8, "chair": 0x2a4a2a}
+		for k in cols: _gear[k] = Mat.std({"color": cols[k], "roughness": 0.4 if k == "kayak" else 0.8})
+	var G := _gear
+	var Z := func(d: float) -> float: return s * (World.SC + d)
+	# a dome tent pitched in the free strip behind the shelves, flysheet and a darker door flap
+	var tz: float = Z.call(12.2)
+	_put(F, Geo.sphere(1.25, 16, 8, 0, TAU, 0, PI / 2), G.tent, x0 + 2.4, 0.0, tz, 0, 0, 0, true)
+	_put(F, Geo.box(0.9, 0.9, 0.03), G.tent2, x0 + 2.4, 0.45, tz - s * 1.2)
+	F.collider(x0 + 1.15, x0 + 3.65, minf(tz - 1.25, tz + 1.25), maxf(tz - 1.25, tz + 1.25), 1.25, "low")
+	for k in 2:   # folding camp chairs beside it
+		var chx := x0 + 4.6 + k * 0.9
+		F.box(chx, 0.45, tz, 0.55, 0.06, 0.5, G.chair, {"collide": false})
+		F.box(chx, 0.75, tz + s * 0.25, 0.55, 0.6, 0.05, G.chair, {"collide": false})
+		for lx in [-0.25, 0.25]: F.box(chx + lx, 0.22, tz, 0.03, 0.45, 0.45, M.steel, {"collide": false, "cast": false})
+	# a kayak on brackets along the side wall, over the shelves' end
+	F.box(x0 + 0.35, 2.3, Z.call(7.5), 0.1, 0.06, 0.06, M.steel, {"collide": false, "cast": false})
+	_put(F, Geo.capsule(0.3, 3.6, 4, 10), G.kayak, x0 + 0.5, 2.55, Z.call(7.5), PI / 2, 0, 0, false)
+	# shelf tops, one kind of stock each, set out in even rows the length of the unit (4.6..10.4 m deep):
+	# sleeping-bag rolls packed side by side on the first, colours in turn
+	for i in 13:
+		_put(F, Geo.cylinder(0.2, 0.2, 0.7, 12), [G.bagA, G.bagB, G.bagC][i % 3], x0 + 2.6, 2.1, Z.call(4.75 + i * 0.45), 0, 0, PI / 2)
+	# camping lanterns on the middle one: base, glass chimney, cap and wire handle, evenly spaced
+	for i in 8:
+		var lz: float = Z.call(4.75 + i * 0.8)
+		_put(F, Geo.cylinder(0.08, 0.09, 0.05, 12), M.steel, x0 + 6.0, 1.925, lz)
+		_put(F, Geo.cylinder(0.065, 0.065, 0.16, 12), M.glass, x0 + 6.0, 2.03, lz)
+		_put(F, Geo.cylinder(0.04, 0.085, 0.06, 12), M.steel, x0 + 6.0, 2.14, lz)
+		_put(F, Geo.torus(0.055, 0.007, 6, 14), M.steel, x0 + 6.0, 2.2, lz, 0, PI / 2 if s > 0 else -PI / 2, 0)
+	# rucksacks standing in a row on the last
+	for i in 6:
+		_put(F, Geo.box(0.42, 0.55, 0.28), [G.pack, G.pack2][i % 2], x0 + 9.4, 2.18, Z.call(5.0 + i * 1.05))
+	# a rope coil hung on each front shelf end; below it a crate of water bottles in two neat rows
+	for rx in [x0 + 2.6, x0 + 9.4]:
+		_put(F, Geo.torus(0.18, 0.04, 8, 16), G.rope, rx, 1.3, Z.call(4.18), PI / 2)
+		F.box(rx, 0.15, Z.call(3.95), 0.62, 0.3, 0.36, M.frame, {"collide": false})
+		for b in 6: _put(F, Geo.cylinder(0.04, 0.04, 0.24, 8), G.bottle, rx - 0.2 + (b % 3) * 0.2, 0.42, Z.call(3.87 + (b / 3) * 0.16))
+	# gas canisters by the counter, a tidy pyramid: three, two on them, one on top
+	for row in [3, 2, 1]:
+		for k in row:
+			var gl: float = 3 - row
+			_put(F, Geo.cylinder(0.1, 0.1, 0.2, 10), G.gas, x0 + 9.6 + (k + gl * 0.5) * 0.22, 0.1 + gl * 0.2, Z.call(13.2))
 
 static func railing(B, r: Dictionary, M: Dictionary, skip = null) -> void:
 	var h := 1.05
@@ -136,7 +181,7 @@ static func sign(W: Dictionary, F, f: int, rng, cx: float, s: float, text: Strin
 	var ry := 0.0 if s < 0 else PI
 	var y := (C.STORE_CEIL + C.CEIL) / 2
 	if color != null:
-		var o := {}
+		var o := {"lazy": true}
 		if icon != null: o.icon = icon
 		var ns: Dictionary = World.neonSign(rng, f, text, color, o)
 		var fl: bool = rng.next() < 0.25
@@ -145,7 +190,8 @@ static func sign(W: Dictionary, F, f: int, rng, cx: float, s: float, text: Strin
 		mesh.position = Vector3(cx, y, s * (SC - 0.17)); mesh.rotation.y = ry
 		F.add(mesh, true)
 		W.neonMats.append({"mat": ns.mat, "f": f, "flicker": fl})
-		return ns.mat
+		# a steady sign is on a shared atlas page (48 signs): the store light's flicker must not dim it
+		return ns.mat if fl else null
 	var uv: Dictionary = atlas.add(text)
 	var g := signGeo().duplicate_geo()
 	for i in g.uvs.size():
@@ -224,6 +270,27 @@ static func applyDoor(d: Dictionary) -> void:
 	var sc := Vector3(0.0001 if d.hidden else (d.width - 0.1 if glass else d.width), 0.0001 if d.hidden else h, 0.04 if glass else 0.12)
 	var b := Basis(Vector3.UP, d.yaw) * Basis.from_scale(sc)
 	(d.inst as MultiMeshInstance3D).multimesh.set_instance_transform(d.idx, Transform3D(b, p))
+
+## A door you can shut and lock from the inside (restrooms, staff storerooms): a hinged leaf in the
+## doorway centred at local (cx, z), width wide; the room lies toward local +z if inZ > 0, else -z.
+## It starts open (its collider off). main.gd locks and unlocks it (toggleLockDoor) and swings it.
+static func lockDoor(W: Dictionary, F, f: int, cx: float, z: float, width: float, inZ: float, mat: Material) -> void:
+	var col: Dictionary = F.collider(cx - width / 2, cx + width / 2, z - 0.15, z + 0.15, 2.4, true)
+	col.off = true; col.door = true
+	var hinge := Node3D.new(); hinge.name = "LockDoor"
+	hinge.position = Vector3(cx - width / 2 + 0.03, 0, z)
+	var leaf := Geo.mesh_node(Geo.box(width - 0.08, 2.34, 0.06), mat)
+	leaf.position = Vector3((width - 0.06) / 2, 1.19, 0)
+	hinge.add_child(leaf)
+	var knob := Geo.mesh_node(Geo.box(0.12, 0.05, 0.16), World.shared(Mat.std({"color": 0xb8b8b0, "metalness": 0.8, "roughness": 0.3})))
+	knob.position = Vector3(width - 0.22, 1.05, 0); hinge.add_child(knob)
+	F.add(hinge)
+	var closed: float = hinge.rotation.y
+	# it swings into the room: the leaf turns from +x toward the room side
+	var open: float = closed - signf(inZ) * 1.45
+	hinge.rotation.y = open
+	W.lockDoors.append({"f": f, "x": F.pt(cx, z).x, "z": F.pt(cx, z).z, "n": F.dir(0, -signf(inZ)), "t": F.dir(1, 0),
+		"width": width, "col": col, "hinge": hinge, "closedYaw": closed, "openYaw": open, "locked": false, "k": 0.0, "shake": 0.0})
 
 static func wallFront(F, x0: float, s: float, M: Dictionary, doorW: float = 2.2) -> void:
 	var fz: float = s * World.SC
@@ -389,6 +456,28 @@ static func bench(F, x: float, z: float, M: Dictionary, along: bool = true, outd
 const SOFA_TINTS := [0x5a2a30, 0x2f4a5a, 0x4a4a2a, 0x3a2a4a]   # M.sofa's colours
 const FRUIT := ["food/apple", "food/orange", "food/pear", "food/lemon", "food/tomato", "food/pineapple", "food/cabbage", "food/carrot", "food/banana"]
 const CARS := ["cars/sedan", "cars/sedan-sports", "cars/suv", "cars/suv-luxury", "cars/hatchback-sports", "cars/van", "cars/taxi", "cars/sedan", "cars/suv", "cars/hatchback-sports"]
+## Shop mannequins (assets/models/mannequins): figures in an off-white finish, their clothes tinted
+## per figure from MANNEQUIN_OUTFITS ([top, bottom]). Instanced, so a store full of them is cheap.
+const MANNEQUINS := ["mannequins/man_a", "mannequins/woman_a", "mannequins/man_b", "mannequins/woman_b", "mannequins/man_c", "mannequins/woman_c"]
+const MANNEQUIN_OUTFITS := [[0x8a2f2f, 0x1c1e24], [0x2f5f8a, 0x2a2622], [0xdedede, 0x25324a], [0x222222, 0x6a6258],
+	[0x3a8a55, 0x1c1e24], [0xb3a23a, 0x25324a], [0x7a4a8a, 0x222222], [0xcc7a33, 0x2a2622]]
+## Every mannequin placed: {f, x, z, ry, kind} in world coordinates (tests and screenshots use it).
+static var mannequinSpots: Array = []
+
+## A mannequin standing on y at (x, z) of F, facing ry (0 = the frame's +z). r is one random
+## number in [0, 1): it picks the figure, the outfit and a little turn, so a caller draws one
+## number per mannequin, as the old capsule-and-ball ones did.
+static func mannequin(F, x: float, z: float, y: float, ry: float, r: float, kind: String = "figure") -> void:
+	var n := int(r * 4096)
+	var name: String = "mannequins/dressform" if kind == "dressform" else MANNEQUINS[n % MANNEQUINS.size()]
+	var fit: Array = MANNEQUIN_OUTFITS[(n / 7) % MANNEQUIN_OUTFITS.size()]
+	var turn := ry + (float((n / 64) % 9) - 4.0) * 0.09
+	var tint := {"Top": fit[0]} if kind == "dressform" else {"Top": fit[0], "Bottom": fit[1]}
+	Models.putInstanced(F, name, x, y, z, turn, {"tint": tint})
+	var B: FloorBuilder = F.B if F is Frame else F
+	var p: Dictionary = F.pt(x, z) if F is Frame else {"x": x, "z": z}
+	mannequinSpots.append({"f": B.f, "x": p.x, "z": p.z, "ry": turn + (Frame.RY[F.rot] if F is Frame else 0.0), "kind": kind, "y": y})
+
 const TREES := ["nature/tree_default", "nature/tree_oak", "nature/tree_detailed", "nature/tree_fat"]
 
 static func planterTree(F, x: float, z: float, M: Dictionary, rng, palm: bool = false, dy: float = 0.0) -> void:
@@ -399,6 +488,16 @@ static func planterTree(F, x: float, z: float, M: Dictionary, rng, palm: bool = 
 		Models.put(F, "nature/tree_palmDetailedTall" if int(a * 10) % 2 == 0 else "nature/tree_palmTall", x, 0.9 + dy, z, a * 2.0, {"h": 6.6})
 	else:
 		Models.put(F, "nature/plant_bushDetailed", x, 0.9 + dy, z, x * 0.37 + z, {"w": 2.5, "cast": true})
+
+## A low planter box of greenery (bush, broad leaves or flowers) for corridor edges and the atrium
+## ring: lower and smaller than planterTree, so it doesn't block a view; the lion bounds over it.
+const BORDER_PLANTS := ["nature/plant_bushLarge", "nature/plant_bushDetailed", "nature/plant_flatTall", "nature/plant_bush"]
+static func borderPlanter(F, x: float, z: float, M: Dictionary, k: int) -> void:
+	F.box(x, 0.35, z, 1.5, 0.7, 1.5, M.planter, {"opaque": "low"})
+	var name: String = BORDER_PLANTS[absi(k) % BORDER_PLANTS.size()]
+	Models.put(F, name, x, 0.7, z, x * 0.31 + z * 0.17, {"w": 1.4, "cast": true})
+	if absi(k) % 3 == 0:   # and now and then flowers at its foot
+		for i in 2: Models.put(F, ["nature/flower_redA", "nature/flower_yellowA", "nature/flower_purpleA"][(absi(k) + i) % 3], x - 0.4 + i * 0.8, 0.7, z + 0.45, i * 1.3, {"w": 0.45, "cast": false})
 
 static func tree(F, x: float, z: float, M: Dictionary, rng) -> void:
 	F.box(x, 0.3, z, 3.2, 0.6, 3.2, M.stone, {"opaque": "low"})
@@ -600,6 +699,11 @@ static func buildPlaza(W: Dictionary, P, B: FloorBuilder, f: int, M: Dictionary,
 	for e in [[-10, -15], [10, -15], [-10, 15], [10, 15]]: bench(P, e[0], e[1], M, true)
 	for e in [[-21, -6], [-21, 6], [21, -6], [21, 6]]: bench(P, e[0], e[1], M, false)
 	for e in [[-31, -31], [31, -31], [-31, 31], [31, 31]]: planterTree(P, e[0], e[1], M, rng, true)
+	# greenery round the void (round the stage on the ground floor): its corners, the middle of the
+	# long sides and the south edge (the elevator stands at the north edge)
+	var pk := 0
+	for e in [[-19.8, -13.8], [19.8, -13.8], [-19.8, 13.8], [19.8, 13.8], [-19.8, 0.0], [19.8, 0.0], [-6.0, -13.8], [6.0, -13.8]]:
+		borderPlanter(P, e[0], e[1], M, f + pk); pk += 1
 	for e in [[-30, 0], [30, 0], [0, -30]]: P.wander(e[0], e[1])
 	P.wander(-12, 20); P.wander(12, -20)
 	# giant neon on the plaza corner walls (facing in)
@@ -619,55 +723,70 @@ static func buildPlaza(W: Dictionary, P, B: FloorBuilder, f: int, M: Dictionary,
 static func buildStage(W: Dictionary, B: FloorBuilder, M: Dictionary, rng) -> void:
 	# "Wild Nights" show stage under the atrium, with the lion's cage. The lion starts locked in it;
 	# the cage door (W.cage.door) and the bars it tears loose (W.cage.debris) are switched at the escape.
-	B.box(0, 0.25, 0, 9, 0.5, 6.4, M.stage, {"opaque": "low"})
+	# a big show cage (24 x 19.2 m) for a ~5.2 m lion (lion_model.gd root scale 1.584), on a stage with
+	# a walkway round it; it fits under the atrium void (36 x 24 m), so it's seen from the galleries
+	const CX := 12.0   # cage half length (x) and half width (z), bar height
+	const CZ := 9.6
+	B.box(0, 0.25, 0, CX * 2 + 9.6, 0.5, CZ * 2 + 5.8, M.stage, {"opaque": "low"})
+	const BH := 3.6
 	var bars: Array = []
-	var x := -2.5
-	while x <= 2.5:
-		bars.append([x, -2.0]); bars.append([x, 2.0]); x += 0.3
-	var z := -1.7
-	while z <= 1.7:
-		if absf(z) > 0.8: bars.append([-2.5, z])
-		bars.append([2.5, z]); z += 0.3
-	var barGeo := Geo.cylinder(0.03, 0.03, 3, 6)
+	var x := -CX
+	while x <= CX + 0.01:
+		bars.append([x, -CZ]); bars.append([x, CZ]); x += 0.3
+	var z := -CZ + 0.3
+	while z <= CZ - 0.29:
+		if absf(z) > 0.95: bars.append([-CX, z])
+		bars.append([CX, z]); z += 0.3
+	var barGeo := Geo.cylinder(0.035, 0.035, BH, 6)
+	var by := 0.5 + BH / 2
 	# the JS InstancedMesh of static bars: merged into the batches instead (same look, casts shadows)
-	for b in bars: B.geo(barGeo, M.bars, b[0], 2.0, b[1], {"cast": true})
+	for b in bars: B.geo(barGeo, M.bars, b[0], by, b[1], {"cast": true})
 	# bars are see-through but solid: you can't walk in, it can't walk out (until it does)
-	B.collider(-2.6, 2.6, -2.1, -1.9, 4.0, false); B.collider(-2.6, 2.6, 1.9, 2.1, 4.0, false)
-	B.collider(2.4, 2.6, -2.1, 2.1, 4.0, false)
-	B.collider(-2.6, -2.4, -2.1, -0.85, 4.0, false); B.collider(-2.6, -2.4, 0.85, 2.1, 4.0, false)
-	var doorCol: Dictionary = B.collider(-2.6, -2.4, -0.85, 0.85, 4.0, false)
+	var ct := 0.5 + BH + 0.5
+	B.collider(-CX - 0.1, CX + 0.1, -CZ - 0.1, -CZ + 0.1, ct, false); B.collider(-CX - 0.1, CX + 0.1, CZ - 0.1, CZ + 0.1, ct, false)
+	B.collider(CX - 0.1, CX + 0.1, -CZ - 0.1, CZ + 0.1, ct, false)
+	B.collider(-CX - 0.1, -CX + 0.1, -CZ - 0.1, -1.0, ct, false); B.collider(-CX - 0.1, -CX + 0.1, 1.0, CZ + 0.1, ct, false)
+	var doorCol: Dictionary = B.collider(-CX - 0.1, -CX + 0.1, -1.0, 1.0, ct, false)
 	# the cage door: a barred gate on the west side with a padlocked latch
 	var door := Node3D.new(); door.name = "CageDoor"
-	var dz := -0.75
-	while dz <= 0.76:
-		door.add_child(_mesh(barGeo, M.bars, -2.5, 2.0, dz)); dz += 0.3
-	for yy in [0.9, 2.2, 3.4]: door.add_child(_mesh(Geo.box(0.08, 0.08, 1.6), M.bars, -2.5, yy, 0))
-	door.add_child(_mesh(Geo.box(0.12, 0.16, 0.1), M.bars, -2.6, 1.6, 0.62)) # padlock
+	var dz := -0.9
+	while dz <= 0.91:
+		door.add_child(_mesh(barGeo, M.bars, -CX, by, dz)); dz += 0.3
+	for yy in [0.9, 2.5, 3.9]: door.add_child(_mesh(Geo.box(0.08, 0.08, 1.9), M.bars, -CX, yy, 0))
+	door.add_child(_mesh(Geo.box(0.12, 0.16, 0.1), M.bars, -CX - 0.1, 1.8, 0.74)) # padlock
 	B.add(door)
-	for zz in [-2, 2]: B.box(0, 3.5, zz, 5.1, 0.1, 0.1, M.bars, {"collide": false})
-	for xx in [-2.5, 2.5]: B.box(xx, 3.5, 0, 0.1, 0.1, 4.1, M.bars, {"collide": false})
-	B.box(0, 3.55, 0, 5.1, 0.04, 4.1, M.bars, {"collide": false, "visible": true, "cast": true})
+	var top := 0.5 + BH
+	for zz in [-CZ, CZ]: B.box(0, top, zz, CX * 2 + 0.2, 0.2, 0.2, M.bars, {"collide": false})
+	for xx in [-CX, CX]: B.box(xx, top, 0, 0.2, 0.2, CZ * 2 + 0.2, M.bars, {"collide": false})
+	# an open roof of bars (no plate): from the galleries above you look down through it at the lion
+	var gx := -CX + 1.2
+	while gx < CX - 0.1:
+		B.box(gx, top + 0.05, 0, 0.09, 0.09, CZ * 2, M.bars, {"collide": false}); gx += 1.2
+	var gz := -CZ + 1.2
+	while gz < CZ - 0.1:
+		B.box(0, top + 0.12, gz, CX * 2, 0.06, 0.06, M.bars, {"collide": false}); gz += 2.4
 	# what's left of the door once it's out: bars torn loose and thrown across the floor
 	var debris := Node3D.new(); debris.name = "CageDebris"; debris.visible = false
 	for i in 3:
-		var bx: float = -4.8 - rng.next() * 1.5
-		var b := _mesh(barGeo, M.bars, bx, 0.05, -1 + i * 0.9)
+		var bx: float = -CX - 2.8 - rng.next() * 1.5
+		var b := _mesh(barGeo, M.bars, bx, 0.05, -1.2 + i * 1.1)
 		b.rotation = Vector3(PI / 2, 0, rng.next() * PI); debris.add_child(b)
 	B.add(debris)
-	W.cage = {"f": C.GROUND, "x": 0.0, "z": 0.0, "hx": 0.9, "hz": 0.6, "ex": -6.0, "ez": 0.0, "door": door, "debris": debris, "col": doorCol}
+	# hx, hz: how far its body centre gets inside the bars; ex, ez: where it makes for out of the gate
+	W.cage = {"f": C.GROUND, "x": 0.0, "z": 0.0, "bx": CX, "bz": CZ, "hx": CX - 1.9, "hz": CZ - 1.7, "ex": -CX - 4.2, "ez": 0.0, "door": door, "debris": debris, "col": doorCol}
 	for i in 8:
 		var r: float = 0.5 + rng.next() * 0.6
-		var hx: float = -7 + rng.next() * 14
-		var hz: float = -5 + rng.next() * 10
+		var hx: float = -(CX + 4) + rng.next() * (CX + 4) * 2
+		var hz: float = -(CZ + 2) + rng.next() * (CZ + 2) * 2
 		_put(B, Geo.circle(r, 10), M.hay, hx, 0.015, hz, -PI / 2)
 	for ry in [-PI / 2, PI / 2]:
 		var tex := Tex.neonSignTexture("Wild Nights", "#ff5a2a", {"font": '"Kaushan Script"', "icon": "star"})
 		var mat := Mat.basic({"map": tex, "toneMapped": false, "color": Color(1.3, 1.3, 1.3)})
-		var ban := _mesh(Geo.plane(8, 2), mat, -4.6 if ry < 0 else 4.6, 5.0, 0)
+		var ban := _mesh(Geo.plane(8, 2), mat, -(CX + 1.6) if ry < 0 else CX + 1.6, 5.0, 0)
 		ban.rotation.y = ry; B.add(ban)
 		W.neonMats.append({"mat": mat, "f": C.GROUND, "flicker": true})
-	W.lightSources.append({"f": C.GROUND, "x": 0.0, "y": C.GROUND * C.H + 5, "z": 0.0, "color": Mat.col(0xff6a3a), "intensity": 8, "distance": 12, "on": true, "flicker": true})
-	B.wanderPoints.append({"x": -8.0, "z": 7.0}); B.wanderPoints.append({"x": 8.0, "z": -7.0})
+	W.lightSources.append({"f": C.GROUND, "x": 0.0, "y": C.GROUND * C.H + 5, "z": 0.0, "color": Mat.col(0xff8a5a), "intensity": 30, "distance": 26, "on": true, "flicker": true, "keep": true, "stage": true})
+	B.wanderPoints.append({"x": -(CX + 5), "z": CZ + 5}); B.wanderPoints.append({"x": CX + 5, "z": -(CZ + 5)})
 
 # ---- courts ------------------------------------------------------------------------------------
 ## Built in the wing's frame: local x from WL (wing end) to WL + COURT_D, local z across (-30..30).
@@ -734,9 +853,14 @@ static func buildFoodCourt(W: Dictionary, F, f: int, WL: float, x1: float, M: Di
 		var name: String = st[0]; var color: int = st[1]; var icon: String = st[2]
 		var w := 1.4 if far else 9.0
 		var d := 9.0 if far else 1.4
+		# a stall across the top of an escalator would box in whoever steps off it: that pitch
+		# stays empty (its three random draws are still made, so the rest of the floor is unchanged)
+		if not clearOfRamps(f, F.pt(x, z), 2.0):
+			rng.next(); rng.next(); rng.next()   # the sign's font, its flicker, the light's flicker
+			continue
 		F.box(x, 0.55, z, w, 1.1, d, M.counter, {"opaque": "low"})
 		F.box(x + (1.0 if far else 0.0), 2.6, z + (0.0 if far else (1.0 if z > 0 else -1.0)), 0.3 if far else 9.0, 5.2, 9.0 if far else 0.3, M.wallDark, {"collide": false})
-		var ns: Dictionary = World.neonSign(rng, f, name, color, {"w": 6, "h": 1.5, "icon": icon})
+		var ns: Dictionary = World.neonSign(rng, f, name, color, {"w": 6, "h": 1.5, "icon": icon, "lazy": true})
 		var fl: bool = rng.next() < 0.3
 		World.neonFlick(ns, fl)
 		var mesh: MeshInstance3D = ns.mesh
@@ -906,6 +1030,7 @@ static func buildParking(W: Dictionary, M: Dictionary, rng, edges: Array) -> voi
 		var pz := roundf(pz0 / G) * G
 		return absf(px0 - px) < (1.4 if alongX else 2.7) and absf(pz0 - pz) < (2.7 if alongX else 1.4)
 	var hazard := 0
+	var parked: Array = []   # every bay that would have had a car: only three are kept (the mall is closed)
 	for r in C.PARK_FOOTPRINT:
 		var w: float = r.maxX - r.minX
 		var d: float = r.maxZ - r.minZ
@@ -926,13 +1051,24 @@ static func buildParking(W: Dictionary, M: Dictionary, rng, edges: Array) -> voi
 						if alongX: B.box(cx - 1.35, 0.012, cz, 0.08, 0.02, 5, M.paint, {"collide": false, "cast": false})
 						else: B.box(cx, 0.012, cz - 1.35, 5, 0.02, 0.08, M.paint, {"collide": false, "cast": false})
 						if rng.next() < 0.3:
-							var ry := 0.0 if alongX else PI / 2
-							car(B, cx, cz, ry, M, rng)
-							if hazard < 3 and rng.next() < 0.004: # hazard lights still blinking
-								hazard += 1
-								W.lightSources.append({"f": 0, "x": cx, "y": 0.9, "z": cz, "color": Mat.col(0xffa030), "intensity": 6, "distance": 9, "on": true, "flicker": "strobe"})
+							# the same random draws as when every one of them was built, so the rest of
+							# the mall (built after this, from the same rng) comes out unchanged
+							var ci: int = _rnd(rng, M.cars.size())
+							var flip: bool = rng.next() < 0.5
+							if hazard < 3 and rng.next() < 0.004: hazard += 1 # was the hazard-light roll
+							parked.append({"x": cx, "z": cz, "ry": 0.0 if alongX else PI / 2, "ci": ci, "flip": flip})
 					u += 2.7
 			base += 13
+	# three cars left overnight: one by the doors up into the mall, two out in the far rows
+	if parked.size():
+		parked.sort_custom(func(p, q): return U.hypot(p.x, p.z - 22.0) < U.hypot(q.x, q.z - 22.0))
+		var keepCars: Array = [parked[0]]
+		if parked.size() > 2: keepCars.append_array([parked[int(parked.size() * 0.45)], parked[int(parked.size() * 0.85)]])
+		for k in keepCars.size():
+			var pc: Dictionary = keepCars[k]
+			car(B, pc.x, pc.z, pc.ry, M, null, pc.ci, pc.flip)
+			if k == 1: # hazard lights still blinking
+				W.lightSources.append({"f": 0, "x": pc.x, "y": 0.9, "z": pc.z, "color": Mat.col(0xffa030), "intensity": 6, "distance": 9, "on": true, "flicker": "strobe"})
 	# the car exit: a ramp up to a locked shutter at the far end of the East Court
 	_put(B, Geo.box(14, 0.3, 8), M.park, EXIT.x, 1.0, EXIT.z, 0, 0, 0.16)
 	B.collider(EXIT.x - 7, EXIT.x + 7, -4, 4, 1.2, "low")
@@ -948,10 +1084,13 @@ static func buildParking(W: Dictionary, M: Dictionary, rng, edges: Array) -> voi
 		x += 22
 
 # ---- cars ---------------------------------------------------------------------------------------
-static func car(B: FloorBuilder, x: float, z: float, ry: float, M: Dictionary, rng) -> void:
-	var ci := _rnd(rng, M.cars.size())
+## `ci` and `flip` (colour and which way it faces) are drawn from rng unless given (ci >= 0).
+static func car(B: FloorBuilder, x: float, z: float, ry: float, M: Dictionary, rng, ci := -1, flip := false) -> void:
+	if ci < 0:
+		ci = _rnd(rng, M.cars.size())
+		flip = rng.next() < 0.5
 	var mat: Material = M.cars[ci]
-	var F := Frame.new(B, x, z, (1 if ry != 0.0 else 0) + (2 if rng.next() < 0.5 else 0))
+	var F := Frame.new(B, x, z, (1 if ry != 0.0 else 0) + (2 if flip else 0))
 	# ~2000 triangles each and there are hundreds: no shadow pass for them
 	Models.putInstanced(F, CARS[(ci * 3 + absi(int(x * 0.7 + z * 1.3))) % CARS.size()], 0, 0, 0, 0.0, {"d": 4.3, "cast": false})
 	# colliders as before: the body, and the cabin you can climb onto
@@ -959,9 +1098,26 @@ static func car(B: FloorBuilder, x: float, z: float, ry: float, M: Dictionary, r
 	F.box(0, 1.2, -0.2, 1.6, 0.55, 2.3, M.carGlass, {"opaque": "low", "visible": false})
 
 # ---- escalators ---------------------------------------------------------------------------------
+## How far in from the low end the space under an escalator is closed off (m along the run): past
+## this point there is ESC_CLEAR of headroom under the truss and you walk through beneath it.
+const ESC_CLEAR := 2.1
+const ESC_TRUSS := 0.72        # truss depth below the tread line, measured square to the slope
+## The lion (lion_model.gd, ~2.4 m to the top of its head) needs more: it keeps out from under the
+## escalator until there is this much headroom.
+const ESC_LION_CLEAR := 2.7
+static func escUnder(clear: float = ESC_CLEAR) -> float:
+	var slope := C.H / C.RUN
+	return (clear + ESC_TRUSS * sqrt(1 + slope * slope)) / slope
+static var _escRubber: StandardMaterial3D = null
+
+## Stopped escalators: real steps between glass balustrades with rubber handrails, on a clad truss
+## that spans from floor to floor. The low third is boxed in underneath; beyond that the floor
+## under the escalator is open (two slim columns carry the top end) and you can walk through.
 static func buildEscalators(W: Dictionary, M: Dictionary) -> void:
 	var H := C.H
 	var ESC_W := C.ESC_W
+	if _escRubber == null: _escRubber = Mat.std({"color": 0x0b0b0d, "roughness": 0.55})
+	var under := escUnder()
 	for r in C.RAMPS:
 		var B: FloorBuilder = W.floors[r.f]
 		var Up: FloorBuilder = W.floors[r.f + 1]
@@ -969,33 +1125,83 @@ static func buildEscalators(W: Dictionary, M: Dictionary) -> void:
 		var L := U.hypot(run, H)
 		var ang := atan2(H, run)
 		var dir := signf(r.high - r.low)
-		var mid: float = (r.low + r.high) / 2
 		var ax: bool = r.axis == "x"
 		var c0: float = r.c
-		var at := func(along: float, across: float) -> Vector2: return Vector2(along, c0 + across) if ax else Vector2(c0 + across, along)
 		var rect := WB.rampRect(r)
-		var rot := {"rz": dir * ang} if ax else {"rx": -dir * ang}
-		var bg := func(w: float, h: float, d: float) -> Geo: return Geo.box(w, h, d) if ax else Geo.box(d, h, w)
-		var p: Vector2 = at.call(mid, 0)
-		B.geo(bg.call(L, 0.4, ESC_W * 2), M.steps, p.x, H / 2 - 0.22, p.y, rot)
-		for side in [-(ESC_W + 0.05), ESC_W + 0.05]:
-			p = at.call(mid, side)
-			var rc := rot.duplicate(); rc.cast = false
-			B.geo(bg.call(L, 1.0, 0.05), M.railGlass, p.x, H / 2 + 0.5, p.y, rc)
-			B.geo(bg.call(L, 0.08, 0.14), M.frame, p.x, H / 2 + 1.02, p.y, rot)
-			B.geo(bg.call(L, 0.9, 0.1), M.metal, p.x, H / 2 - 0.65, p.y, rot)
-			var c: Array = [rect.minX, rect.maxX, c0 + side - 0.08, c0 + side + 0.08] if ax else [c0 + side - 0.08, c0 + side + 0.08, rect.minZ, rect.maxZ]
-			WB.bar(B.collider(c[0], c[1], c[2], c[3], 1.1, false)); WB.bar(Up.collider(c[0], c[1], c[2], c[3], 1.1, false))
-		# caps: under the high end on the lower floor, and at the low end of the hole upstairs
-		var cap := func(along: float, Fb: FloorBuilder, top: float) -> void:
-			var c: Array = [along - 0.3, along + 0.3, rect.minZ, rect.maxZ] if ax else [rect.minX, rect.maxX, along - 0.3, along + 0.3]
-			WB.bar(Fb.collider(c[0], c[1], c[2], c[3], top, false))
-		cap.call(r.high, B, 6.0); cap.call(r.low, Up, 1.1)
-		p = at.call(r.high, 0)
-		B.box(p.x, 1.4, p.y, 0.3 if ax else ESC_W * 2 + 0.3, 2.8, ESC_W * 2 + 0.3 if ax else 0.3, M.metal, {"collide": false})
+		# local frame: origin at the low end on the centre line, +x up the run, +y up, +z across
+		var base := Transform3D(Basis(Vector3.UP, (0.0 if dir > 0 else PI) if ax else (-PI / 2 if dir > 0 else PI / 2)),
+			Vector3(r.low, 0, c0) if ax else Vector3(c0, 0, r.low))
+		var put := func(g: Geo, mat: Material, x: float, y: float, z: float, slope := 0.0, cast := true) -> void:
+			# placed at its own spot, not baked in at the origin: batches are cut into chunks by the
+			# position given here, and each chunk is culled by its distance to you. At (0, 0, 0) every
+			# escalator went into the chunk by the mall's centre and the ones out at the courts and
+			# department stores vanished when you stood next to them
+			var T: Transform3D = base * Transform3D(Basis(Vector3(0, 0, 1), slope), Vector3(x, y, z))
+			B.geo(g.transformed(Transform3D(T.basis, Vector3.ZERO)), mat, T.origin.x, T.origin.y, T.origin.z, {"cast": cast})
+		# a point on the slope: `along` metres up the incline, `off` square to it
+		var on := func(along: float, off: float) -> Vector2: return Vector2(cos(ang) * along - sin(ang) * off, sin(ang) * along + cos(ang) * off)
+		var W2 := ESC_W * 2
+		# steps
+		var n := int(roundf(H / 0.2))
+		var rise := H / n
+		var tread := run / n
+		var stepG := Geo.box(tread, rise + 0.12, W2)
+		for i in n: put.call(stepG, M.steps, (i + 0.5) * tread, (i + 0.5) * rise + 0.03 - (rise + 0.12) / 2, 0.0, 0.0, false)
+		# truss under the steps, landing plates at both ends
+		var q: Vector2 = on.call(L / 2, -(0.2 + ESC_TRUSS) / 2)
+		put.call(Geo.box(L, ESC_TRUSS - 0.2, W2 + 0.3), M.metal, q.x, q.y, 0.0, ang)
+		put.call(Geo.box(1.5, 0.03, W2), M.steel, -0.6, 0.015, 0.0)
+		put.call(Geo.box(1.5, 0.03, W2), M.steel, run + 0.6, H + 0.015, 0.0)
+		for sd in [-1.0, 1.0]:
+			var z: float = sd * (ESC_W + 0.07)
+			# outer cladding, inner skirt, glass, handrail
+			q = on.call(L / 2, (0.14 - ESC_TRUSS) / 2)
+			put.call(Geo.box(L, 0.14 + ESC_TRUSS, 0.1), M.frame, q.x, q.y, z + sd * 0.03, ang)
+			q = on.call(L / 2, 0.21)
+			put.call(Geo.box(L, 0.16, 0.03), M.steel, q.x, q.y, sd * (ESC_W - 0.02), ang, false)
+			q = on.call(L / 2, 0.55)
+			put.call(Geo.box(L, 0.82, 0.03), M.railGlass, q.x, q.y, z, ang, false)
+			q = on.call(L / 2, 1.0)
+			put.call(Geo.box(L, 0.09, 0.11), _escRubber, q.x, q.y, z, ang)
+			# newels: the handrail turns round a glass disc at each end
+			for e in [[0.0, 0.0], [run, H]]:
+				put.call(Geo.cylinder(0.5, 0.5, 0.03, 20).transformed(Transform3D(Basis(Vector3.RIGHT, PI / 2), Vector3.ZERO)), M.railGlass, e[0], e[1] + 0.55, z, 0.0, false)
+				put.call(Geo.torus(0.5, 0.05, 6, 20).transformed(Transform3D(Basis(Vector3.RIGHT, 0.0), Vector3.ZERO)), _escRubber, e[0], e[1] + 0.55, z)
+				put.call(Geo.box(0.9, 0.14, 0.12), M.frame, e[0], e[1] + 0.07, z)
+			# colliders: beside the boxed-in low part downstairs, the whole opening upstairs
+			var a0: float = r.low - 0.5 * dir
+			var a1: float = r.low + under * dir
+			var cz0 := c0 + z - 0.08
+			var cz1 := c0 + z + 0.08
+			WB.bar(B.collider(a0, a1, cz0, cz1, 1.1, false) if ax else B.collider(cz0, cz1, a0, a1, 1.1, false))
+			var u1: float = r.high + 0.5 * dir
+			WB.bar(Up.collider(r.low, u1, cz0, cz1, 1.1, false) if ax else Up.collider(cz0, cz1, r.low, u1, 1.1, false))
+			# column under the upper landing
+			var colX := run * 0.78
+			var colH := colX * H / run - ESC_TRUSS / cos(ang)
+			put.call(Geo.cylinder(0.13, 0.13, colH, 12), M.steel, colX, colH / 2, sd * 0.8)
+			var cp := base * Vector3(colX, 0, sd * 0.8)
+			B.collider(cp.x - 0.14, cp.x + 0.14, cp.z - 0.14, cp.z + 0.14, colH, false)
+		# boxed in under the low part: a clad wedge up to where there is headroom
+		var x0 := ESC_TRUSS / sin(ang) + 0.05
+		var uy := under * H / run - ESC_TRUSS / cos(ang)
+		var wedge := Geo.extrude(PackedVector2Array([Vector2(x0, 0), Vector2(under, 0), Vector2(under, uy)]), W2 + 0.3)
+		put.call(wedge, M.metal, 0.0, 0.0, -(W2 + 0.3) / 2)
+		var b0: float = r.low + 1.0 * dir
+		var b1: float = r.low + under * dir
+		WB.bar(B.collider(b0, b1, rect.minZ, rect.maxZ, ESC_CLEAR, false) if ax else B.collider(rect.minX, rect.maxX, b0, b1, ESC_CLEAR, false))
+		# upstairs: closed at the low end of the opening, railings round the rest
+		var cap: Array = [r.low - 0.3, r.low + 0.3, rect.minZ, rect.maxZ] if ax else [rect.minX, rect.maxX, r.low - 0.3, r.low + 0.3]
+		WB.bar(Up.collider(cap[0], cap[1], cap[2], cap[3], 1.1, false))
 		var skip: String = ("maxX" if dir > 0 else "minX") if ax else ("maxZ" if dir > 0 else "minZ")
 		railing(Up, rect, M, skip)
-		B.navBlocks.append(rect); Up.navBlocks.append(rect)
+		# the lion keeps off the boxed-in part downstairs and the opening upstairs
+		var lowRect := rect.duplicate()
+		var n0: float = r.low - 0.5 * dir
+		var n1: float = r.low + escUnder(ESC_LION_CLEAR) * dir
+		if ax: lowRect.minX = minf(n0, n1); lowRect.maxX = maxf(n0, n1)
+		else: lowRect.minZ = minf(n0, n1); lowRect.maxZ = maxf(n0, n1)
+		B.navBlocks.append(lowRect); Up.navBlocks.append(rect)
 
 # ---- panoramic glass elevator beside the atrium void ----------------------------------------------
 ## W.elevator.doors[f] = {left, right (MeshInstance3D nodes, world x), collider, lampMat, baseL, baseR}
@@ -1025,6 +1231,12 @@ static func buildElevator(W: Dictionary, M: Dictionary) -> void:
 		left.name = "ElevDoorL"; right.name = "ElevDoorR"
 		for m in [left, right]:
 			Geo.set_cast(m); m.set_meta("dynamic", true); B.add(m)
+		# a stainless frame round the doorway, an indicator panel over it, the call plate beside it
+		for jx in [d.minX - 0.09, d.maxX + 0.09]: B.box(jx, 1.45, d.z + 0.12, 0.18, 2.9, 0.12, M.steel, {"collide": false})
+		B.box((d.minX + d.maxX) / 2, 2.95, d.z + 0.12, d.maxX - d.minX + 0.36, 0.18, 0.12, M.steel, {"collide": false})
+		B.box((d.minX + d.maxX) / 2, 3.35, d.z + 0.11, 1.1, 0.34, 0.06, M.frame, {"collide": false})
+		B.box(d.maxX + 0.45, 1.3, d.z + 0.105, 0.2, 0.46, 0.02, M.steel, {"collide": false})
+		B.box((d.minX + d.maxX) / 2, 0.012, d.z + 0.18, d.maxX - d.minX, 0.02, 0.3, M.steel, {"collide": false})
 		var collider := B.collider(d.minX, d.maxX, d.z - 0.1, d.z + 0.25, 2.8, true); collider.door = true
 		var lampMat := Mat.basic({"color": 0x441111})
 		_put(B, Geo.box(0.1, 0.1, 0.03), lampMat, d.maxX + 0.45, 1.35, d.z + 0.12)
@@ -1161,23 +1373,57 @@ static func buildLinks(W: Dictionary) -> void:
 # ---- outside: sky, distant city lights, stars, moon ------------------------------------------------
 const SKY_SHADER := """shader_type spatial;
 render_mode unshaded, cull_front, depth_draw_never, fog_disabled, shadows_disabled;
+uniform float flash = 0.0;   // lightning, 0..1 (main.gd updateWeather)
+uniform vec3 boltDir = vec3(1.0, 0.3, 0.0);   // where the bolt is: the clouds there light up most
 varying vec3 vp;
 void vertex() { vp = VERTEX; }
+float skyHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float skyNoise(vec2 p) {
+	vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(skyHash(i), skyHash(i + vec2(1, 0)), f.x), mix(skyHash(i + vec2(0, 1)), skyHash(i + vec2(1, 1)), f.x), f.y);
+}
+float fbm(vec2 p) {
+	float s = 0.0, a = 0.5;
+	for (int i = 0; i < 5; i++) { s += a * skyNoise(p); p = p * 2.03 + vec2(1.7, 9.2); a *= 0.5; }
+	return s;
+}
 void fragment() {
-	float h = normalize(vp).y;
-	vec3 hor = vec3(0.075, 0.05, 0.034), mid = vec3(0.014, 0.014, 0.022), top = vec3(0.0012, 0.0015, 0.004);
-	vec3 c = mix(hor, mid, smoothstep(0.0, 0.14, h));
-	c = mix(c, top, smoothstep(0.1, 0.55, h));
+	vec3 d = normalize(vp);
+	float h = d.y;
+	// a heavy storm deck right over the city: thick, low, near-black billows rolling past on the wind,
+	// their rounded undersides picked out in cold dark grey. No glow on the horizon: out there the
+	// cloud base comes down into walls of rain and everything ends in darkness.
+	vec2 wind = vec2(TIME * 0.012, TIME * 0.005);   // a slow, heavy drift
+	vec2 uv = d.xz / max(h + 0.22, 0.08) * 0.85;
+	vec2 q = vec2(fbm(uv + wind), fbm(uv + vec2(5.2, 1.3) - wind * 0.7));
+	float cl = fbm(uv * 1.5 + q * 1.6 + wind * 1.4);
+	// billows: rounded lobes, dark in their middle, lighter at the rims where they bulge down
+	float lobe = fbm(uv * 4.0 + q * 2.0 - wind * 2.0);
+	float rim = smoothstep(0.42, 0.55, lobe) * (1.0 - smoothstep(0.55, 0.75, lobe));
+	float dens = smoothstep(0.25, 0.6, cl);
+	vec3 c = mix(vec3(0.022, 0.024, 0.03), vec3(0.003, 0.0035, 0.005), dens);
+	c += vec3(0.016, 0.018, 0.022) * rim * (1.0 - 0.5 * dens);
+	c *= 1.0 - 0.6 * smoothstep(0.05, 0.6, h);   // overhead, the thickest part of the storm: black
+	// the horizon: rain walls, a flat dark grey that swallows the deck's detail
+	float hz = 1.0 - smoothstep(-0.05, 0.16, h);
+	float az = atan(d.z, d.x);
+	float cur = skyNoise(vec2(az * 22.0 + TIME * 0.02, 0.5)) * skyNoise(vec2(az * 6.0 - TIME * 0.008, 3.0));
+	c = mix(c, vec3(0.008, 0.009, 0.011) + vec3(0.006) * smoothstep(0.2, 0.7, cur), hz * 0.85);
+	// lightning: the whole deck flickers, the clouds around the bolt blaze, thin cloud brightest
+	float near = pow(max(dot(d, normalize(boltDir)), 0.0), 5.0);
+	float lift = 0.035 + near * 1.3;
+	c += vec3(0.6, 0.66, 0.85) * flash * lift * (0.35 + 0.65 * (1.0 - dens * 0.7)) * smoothstep(-0.05, 0.12, h);
 	ALBEDO = c;
 }
 """
+static var skyMat: ShaderMaterial = null   # the sky sphere's material (its flash uniform)
 
 ## Adds the sky sphere (r 1900: the camera's far plane must reach it), 5000 distant city lights,
-## 1500 stars and the moon to `scene`. Nodes are named Sky, CityLights, Stars, Moon, MoonDisc.
+## under an overcast stormy sky to `scene`. Nodes are named Sky and CityLights.
 static func buildOutside(scene: Node3D) -> void:
-	# the night sky over a city: a sodium glow on the horizon fading to black overhead
+	# the storm sky: a near-black cloud deck, no glow on the horizon
 	var sh := Shader.new(); sh.code = SKY_SHADER
-	var skyMat := ShaderMaterial.new(); skyMat.shader = sh
+	skyMat = ShaderMaterial.new(); skyMat.shader = sh
 	skyMat.render_priority = -1
 	var sky := Geo.mesh_node(Geo.sphere(1900, 32, 16), skyMat)
 	sky.name = "Sky"
@@ -1197,24 +1443,4 @@ static func buildOutside(scene: Node3D) -> void:
 	var lights := _points(pos, col, pointsMat({"size": 2.4, "vertexColors": true, "sizeAttenuation": true, "fog": false, "transparent": true, "opacity": 0.85, "map": Tex.glowTexture(), "blending": "additive"}))
 	lights.name = "CityLights"
 	scene.add_child(lights)
-	var S := 1500
-	var sp := PackedVector3Array(); sp.resize(S)
-	for i in S:
-		var u := randf()
-		var v := randf() * 0.9 + 0.1
-		var th := u * PI * 2
-		var ph := acos(v)
-		sp[i] = Vector3(sin(ph) * cos(th) * 1400, cos(ph) * 1400, sin(ph) * sin(th) * 1400)
-	var stars := _points(sp, PackedColorArray(), pointsMat({"size": 1.6, "color": 0xcfd8ff, "sizeAttenuation": false, "fog": false}))
-	stars.name = "Stars"
-	scene.add_child(stars)
-	var moonMat := Mat.basic({"map": Tex.glowTexture(), "color": 0xdfe8ff, "fog": false, "depthWrite": false, "transparent": true})
-	var moon := _sprite(moonMat, 140)
-	moon.name = "Moon"
-	moon.position = Vector3(-700, 560, -520)
-	scene.add_child(moon)
-	var disc := Geo.mesh_node(Geo.circle(20, 32), Mat.basic({"color": 0xeef2ff, "fog": false}))
-	disc.name = "MoonDisc"
-	# disc.lookAt(0, 0, 0): Three points the object's +Z at the target
-	disc.transform = Transform3D(Basis.looking_at(-moon.position, Vector3.UP, true), moon.position)
-	scene.add_child(disc)
+	# a stormy night: no stars, no moon, just the cloud deck (the sky shader)

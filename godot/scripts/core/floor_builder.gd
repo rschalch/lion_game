@@ -15,9 +15,23 @@ const VIS_END_INDOORS := 170.0
 ## Every node with a visibility range (low chunks, instanced cars), for setDrawDistance.
 static var ranged: Array = []
 
-static func setDrawDistance(d: float) -> void:
-	for n in ranged:
-		if is_instance_valid(n): (n as GeometryInstance3D).visibility_range_end = d
+## Sets the range on every ranged node, a slice a frame (P13: all ~14,000 at once took 6 ms on the
+## frame you walked out of a door): stepDrawDistance() each frame does the work.
+static var _drawD := VIS_END
+static var _drawI := 0
+static func setDrawDistance(d: float, now := false) -> void:
+	_drawD = d; _drawI = 0
+	if now: stepDrawDistance(ranged.size())
+
+## Up to `budget` nodes towards the last setDrawDistance; false when there's nothing left to do.
+static func stepDrawDistance(budget := 2500) -> bool:
+	if _drawI >= ranged.size(): return false
+	var end := mini(ranged.size(), _drawI + budget)
+	for i in range(_drawI, end):
+		var n = ranged[i]
+		if is_instance_valid(n) and n.visibility_range_end != _drawD: (n as GeometryInstance3D).visibility_range_end = _drawD
+	_drawI = end
+	return true
 
 var f: int
 var y0: float
@@ -64,10 +78,15 @@ func collider(minX: float, maxX: float, minZ: float, maxZ: float, top: float = 3
 	return c
 
 func floorPlane(r: Dictionary, mat: Material, y: float = 0.0, tile: float = 4.0) -> void:
-	var w: float = r.maxX - r.minX
-	var d: float = r.maxZ - r.minZ
-	var g := Geo.plane(w, d).scaleUV(w / tile, d / tile)
-	geo(g, mat, (r.minX + r.maxX) / 2, y, (r.minZ + r.maxZ) / 2, {"rx": -PI / 2, "cast": false})
+	# one piece per chunk (B25), the texture running on across the cuts
+	for p in chunkTiles(r):
+		var w: float = p.maxX - p.minX
+		var d: float = p.maxZ - p.minZ
+		var g := Geo.plane(w, d).scaleUV(w / tile, d / tile)
+		var off := Vector2((p.minX - r.minX) / tile, (r.maxZ - p.maxZ) / tile)
+		if off != Vector2.ZERO:
+			for i in g.uvs.size(): g.uvs[i] += off
+		geo(g, mat, (p.minX + p.maxX) / 2, y, (p.minZ + p.maxZ) / 2, {"rx": -PI / 2, "cast": false})
 
 func ceilPlane(r: Dictionary, mat: Material, y: float) -> void:
 	var w: float = r.maxX - r.minX
@@ -94,9 +113,30 @@ static func layerBit(floor_index: int) -> int: return 1 << (floor_index + 1)
 
 ## Put everything built for this floor (both groups) on its render layer. Call after the world
 ## is built; nodes added later keep the default layer.
-func applyLayer() -> void:
-	var bit := layerBit(f)
+func applyLayer(bit: int = -1) -> void:
+	if bit < 0: bit = layerBit(f)
 	for g in [group, ceilGroup]: _setLayers(g, bit)
+
+## Render layer of the city outside (layer 20): not layer 1, which gets the lit-floor fill while
+## you stand on a lit floor; that fill lit every street (B26). The street's own pool lights (mask
+## 0xFFFFF on your floor) still reach it.
+const CITY_BIT := 1 << 19
+
+## r cut on the CHUNK grid. A ground plane in one piece is one batch, and its visibility range is
+## measured from its centre, hundreds of metres away from its far corners: the ground vanished
+## there (B25).
+static func chunkTiles(r: Dictionary) -> Array:
+	var out: Array = []
+	var x0: float = r.minX
+	while x0 < r.maxX - 0.01:
+		var x1: float = minf(r.maxX, (floorf(x0 / CHUNK + 1e-4) + 1.0) * CHUNK)
+		var z0: float = r.minZ
+		while z0 < r.maxZ - 0.01:
+			var z1: float = minf(r.maxZ, (floorf(z0 / CHUNK + 1e-4) + 1.0) * CHUNK)
+			out.append({"minX": x0, "maxX": x1, "minZ": z0, "maxZ": z1})
+			z0 = z1
+		x0 = x1
+	return out
 
 static func _setLayers(n: Node, bit: int) -> void:
 	if n is VisualInstance3D: (n as VisualInstance3D).layers = bit

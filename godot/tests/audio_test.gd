@@ -35,7 +35,9 @@ func run(root: Node, _args: Array):
 	if audio.speak("sys", "Supervisor session open.") != 0.0: print("FAIL system lines must stay silent"); fails += 1
 	if audio.paAnnounce(near0()) < 2.0: print("FAIL paAnnounce"); fails += 1
 	if nSfx != 30: print("FAIL sfx count"); fails += 1
-	if nSteps != 43: print("FAIL step count"); fails += 1
+	if nSteps != 63: print("FAIL step count %d" % nSteps); fails += 1
+	for k in AudioEngine.STEP_SETS:
+		if audio.steps.get(k, []).is_empty(): print("FAIL no footsteps for %s" % k); fails += 1
 	t0 = Time.get_ticks_usec()
 	while not audio.synthReady: await root.get_tree().process_frame
 	print("synth rendered in background: %.0f ms, %d sounds" % [(Time.get_ticks_usec() - t0) / 1000.0, audio.synth.size()])

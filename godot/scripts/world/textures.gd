@@ -499,6 +499,9 @@ class Runner:
 static func _t0() -> int: return Time.get_ticks_usec()
 static func _t1(t: int) -> void: stats.record_ms += (Time.get_ticks_usec() - t) / 1000.0
 
+## Floor tile seam color, as a fraction of the floor tint (1.0 = invisible).
+const SEAM_SHADE := 0.85
+
 ## 4m x 4m patch of polished stone tiles (2x2 tiles of 2m).
 static func floorTexture(tint: Array = [150, 146, 140]) -> Texture2D:
 	var t := _t0()
@@ -511,8 +514,10 @@ static func floorTexture(tint: Array = [150, 146, 140]) -> Texture2D:
 			for i in 1400:
 				var v := floorf(randf() * 50 - 25)
 				g.rect(tx * 256 + randf() * 256, ty * 256 + randf() * 256, 1 + randf() * 4, 1 + randf() * 2, rgba(r0 + v0 + v, g0 + v0 + v, b0 + v0 + v, 0.35))
+	# seams: a shade darker than the floor itself, not a fixed dark line (too harsh on light floors)
+	var seam := rgba(r0 * SEAM_SHADE, g0 * SEAM_SHADE, b0 * SEAM_SHADE)
 	for k in 3:
-		g.rect(k * 256 - 2, 0, 4, 512, "#4a4741"); g.rect(0, k * 256 - 2, 512, 4, "#4a4741")
+		g.rect(k * 256 - 2, 0, 4, 512, seam); g.rect(0, k * 256 - 2, 512, 4, seam)
 	_t1(t)
 	g.tex.set_meta("repeat", true)   # tiles across the surface: Gfx.enhanceMaterials bakes relief for it
 	return g.tex
@@ -681,10 +686,12 @@ static func marbleTexture(tint: Array = [210, 204, 194]) -> Texture2D:
 			for i in 2500:
 				var d := floorf(randf() * 30 - 15)
 				g.rect(tx * 512 + randf() * 512, ty * 512 + randf() * 512, 2, 2, rgba(r0 + d, g0 + d, b0 + d, 0.25))
+	# slab seams a shade darker than the marble (was near-black: too harsh), with a faint brass inlay
+	var seam := rgba(r0 * SEAM_SHADE, g0 * SEAM_SHADE, b0 * SEAM_SHADE)
 	for k in 3:
-		g.rect(k * 512 - 3, 0, 6, 1024, rgba(40, 36, 32, 0.85)); g.rect(0, k * 512 - 3, 1024, 6, rgba(40, 36, 32, 0.85))
+		g.rect(k * 512 - 3, 0, 6, 1024, seam); g.rect(0, k * 512 - 3, 1024, 6, seam)
 	for k in 3:   # brass inlay
-		g.rect(k * 512 - 1, 0, 2, 1024, rgba(120, 90, 60, 0.6)); g.rect(0, k * 512 - 1, 1024, 2, rgba(120, 90, 60, 0.6))
+		g.rect(k * 512 - 1, 0, 2, 1024, rgba(170, 135, 85, 0.3)); g.rect(0, k * 512 - 1, 1024, 2, rgba(170, 135, 85, 0.3))
 	_t1(t)
 	g.tex.set_meta("repeat", true)   # tiles across the surface: Gfx.enhanceMaterials bakes relief for it
 	return g.tex
@@ -801,9 +808,12 @@ static func _neonComposite(g: Canvas, h: int) -> void:
 class NeonAtlas:
 	const CW := 768
 	const CH := 192
-	const PAD := 48
+	# the halo (sigma 0.09 h = 17 px, from a frame 15 px inside the cell) fades out ~37 px past the
+	# cell edge, so 2 x 24 px between cells keeps neighbours clean; 48 made each cell 1.69 times
+	# the sign (P15). 14 rows keep the page near square: 56 signs, 8 pages instead of 9.
+	const PAD := 24
 	const COLS := 4
-	const ROWS := 12
+	const ROWS := 14
 	var g: Canvas
 	var halo: Canvas
 	var core: Canvas

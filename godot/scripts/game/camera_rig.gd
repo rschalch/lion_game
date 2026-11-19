@@ -37,8 +37,10 @@ func updateVisibility(playerFloor: int) -> void:
 	for f in floors.size():
 		var B = floors[f]
 		if mode == "top":
-			B.group.visible = f <= playerFloor and (f != 0 or b1Shown)
-			B.ceilGroup.visible = f < playerFloor and (f != 0 or b1Shown)
+			# your floor and the two below it, as updateDecor (P11: every floor below was drawn)
+			var near: bool = f <= playerFloor and f >= playerFloor - 2 and (f != 0 or b1Shown)
+			B.group.visible = near
+			B.ceilGroup.visible = near and f < playerFloor
 		else:
 			B.group.visible = true; B.ceilGroup.visible = true
 
@@ -47,7 +49,7 @@ func update(player: Player, dt: float) -> void:
 	var eye := player.eye()
 	var dir := player.lookDir()
 	player.body.visible = mode != "first"
-	player.syncBody()
+	player.syncBody(dt)
 	# the top-down view hides the floors above you; first/third person leave far floors to main's
 	# updateDecor (setting them all visible here every frame only to be hidden again cost ~1 ms)
 	if mode == "top" or snap: updateVisibility(player.floor)
@@ -66,7 +68,9 @@ func update(player: Player, dt: float) -> void:
 		var py := eye.y + 0.25
 		var pz := eye.z + rz * 0.45
 		var cols = colliderSets[player.floor] if player.floor < colliderSets.size() else world.floors[player.floor].colliders
-		var floorY := player.floor * C.H   # JS has `player.floor * 6` (stale floor height); H is 7
+		# on an escalator you keep the floor you boarded at until the ride ends: measure from your
+		# feet there, or the camera hits the band's top and collapses into you (B31)
+		var floorY: float = player.pos.y if player.ramp != null else player.floor * C.H   # JS has `player.floor * 6` (stale floor height); H is 7
 		var d := thirdDist
 		var s := 0.3
 		while s <= thirdDist:

@@ -134,19 +134,19 @@ func run(root, _args):
 	check(faint < 2.7 and keen > 2.9 and keen <= Lion.TROT_SPEED + 0.01,
 		"faint cue: walks over (%.2f m/s); curious: trots, doesn't run (%.2f m/s)" % [faint, keen])
 
-	# 2c) its nose: you're 50 m off down a corridor, in the dark, out of sight. It catches your scent,
+	# 2c) its nose: you're 22 m off down a corridor, in the dark, out of sight. It catches your scent,
 	# stops with its nose in the air, turns your way and walks over to roughly where you are
 	lion.reset({"f": 4, "x": -40.0, "z": -35.0}); seen.clear(); lion.farCool = 0.0
-	player.pos = Vector3(10, 4 * C.H, -35); player.floor = 4
+	player.pos = Vector3(-18, 4 * C.H, -35); player.floor = 4
 	var sniffs0: int = audio.calls.get("sniff", 0)
 	var sawAir := false
 	var tt2 := 0.0
 	while tt2 < 20 and lion.state != Lion.ST.INVESTIGATE:
 		lion.update(1.0 / 30, player, {"playerLit": false, "flashOnLion": false}); tt2 += 1.0 / 30
 		if lion.airSniffT > 0: sawAir = true
-	check(sawAir and audio.calls.get("sniff", 0) > sniffs0, "far scent at 50 m: stops and sniffs the air")
+	check(sawAir and audio.calls.get("sniff", 0) > sniffs0, "far scent at 22 m: stops and sniffs the air")
 	check(lion.state == Lion.ST.INVESTIGATE and lion.investigate != null and lion.investigate.f == 4 \
-		and U.hypot(lion.investigate.x - 10, lion.investigate.z + 35) < 15 and lion.awareness < 0.35,
+		and U.hypot(lion.investigate.x + 18, lion.investigate.z + 35) < 15 and lion.awareness < 0.35,
 		"...then heads for roughly where you are, without knowing it's you yet (%s)" % [lion.investigate])
 	# out of range: a hundred metres away it smells nothing
 	lion.reset({"f": 4, "x": -40.0, "z": -35.0}); lion.farCool = 0.0
@@ -232,6 +232,38 @@ func run(root, _args):
 	check(ok and lion.route.size() == 2, "planRoute: two escalators up")
 	step(120, {"playerLit": false, "flashOnLion": false}, Lion.ST.WANDER)
 	check(lion.floor == 6, "arrived on floor 6 (floor %d, state %s, pos %s)" % [lion.floor, lion.state, lion.pos])
+
+	# 7) its wind: hard running spends it; a winded lion runs slower, for less time, and rests longer
+	lion.reset({"f": 4, "x": -40.0, "z": -35.0}); player.floor = 4
+	check(is_equal_approx(lion.stamina, 1.0) and is_equal_approx(lion._wind(), 1.0), "fresh: full wind")
+	lion.curSpeed = 9.0
+	for i in 300: lion.stamina = maxf(0.0, lion.stamina - (1.0 / 30) * lion.curSpeed / 9.0 / 12.0) # 10 s flat out
+	check(lion.stamina < 0.25, "10 s of hard running nearly empties it (%.2f)" % lion.stamina)
+	lion.setState(Lion.ST.CHARGE); var shortBurst: float = lion.burst
+	lion.setState(Lion.ST.TIRED); var longRest: float = lion.tiredT
+	lion.stamina = 1.0
+	lion.setState(Lion.ST.CHARGE); var freshBurst: float = lion.burst
+	lion.setState(Lion.ST.TIRED); var freshRest: float = lion.tiredT
+	check(shortBurst < freshBurst * 0.6 and longRest > freshRest + 4.0,
+		"winded: shorter charge (%.1f vs %.1f s), longer rest (%.1f vs %.1f s)" % [shortBurst, freshBurst, longRest, freshRest])
+	lion.stamina = 0.0; lion.curSpeed = 0.0; lion.setState(Lion.ST.IDLE)
+	step(20)
+	check(lion.stamina > 0.4 and lion.stamina < 0.6, "gets its breath back slowly: half in 20 s at rest (%.2f)" % lion.stamina)
+
+	# 8) difficulty: how far it sees you
+	var pp := {"flashlight": false, "crouching": false, "speed": 3.0}
+	var dk := {"playerLit": false, "flashOnLion": false}
+	for dff in ["easy", "medium", "hard"]:
+		Lion.difficulty = dff
+		print("  sight %s: dark moving %.0f m, lit %.0f m, torch %.0f m" % [dff, Lion.sightRange(pp, dk), Lion.sightRange(pp, {"playerLit": true}), Lion.sightRange({"flashlight": true}, dk)])
+	Lion.difficulty = "easy"; var e := Lion.sightRange(pp, dk)
+	Lion.difficulty = "medium"; var m := Lion.sightRange(pp, dk)
+	Lion.difficulty = "hard"; var h := Lion.sightRange(pp, dk)
+	pp.speed = 0.0; var still := Lion.sightRange(pp, dk)
+	pp.crouching = true; var crouchedR := Lion.sightRange(pp, dk)
+	check(e < m and m < h and is_equal_approx(h, 20.0), "difficulty: easy < medium < hard (realistic, 20 m in the dark)")
+	check(crouchedR < still and still < h, "moving gives you away, crouching hides you best")
+	Lion.difficulty = "medium"
 
 	# timing: a busy update with repaths
 	lion.reset({"f": 4, "x": -30.0, "z": 0.0}); player.floor = 4; player.pos = Vector3(-40, 4 * C.H, 30); player.flashlight = true

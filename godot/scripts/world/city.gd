@@ -302,8 +302,14 @@ static func buildCity(W: Dictionary, M: Dictionary, rng, root: Node3D, edges: Ar
 
 # ------------------------------------------------------------------------------------------------
 static func walkBox(B: FloorBuilder, Cm: Dictionary, r: Dictionary) -> void:
-	var w: float = r.maxX - r.minX; var d: float = r.maxZ - r.minZ
-	B.geo(Geo.box(w, 0.12, d).scaleUV(w / 6, d / 6), Cm.walk, (r.minX + r.maxX) / 2, -0.06, (r.minZ + r.maxZ) / 2, {"cast": false})
+	for p in FloorBuilder.chunkTiles(r):   # one piece per chunk (B25)
+		var w: float = p.maxX - p.minX; var d: float = p.maxZ - p.minZ
+		var cx: float = (p.minX + p.maxX) / 2; var cz: float = (p.minZ + p.maxZ) / 2
+		var g := Geo.box(w, 0.12, d).scaleUV(w / 6, d / 6)
+		# the paving runs on across the cuts: the top face's uvs from world x/z
+		for i in g.uvs.size():
+			if g.norms[i].y > 0.5: g.uvs[i] = Vector2((g.verts[i].x + cx - r.minX) / 6, (r.maxZ - g.verts[i].z - cz) / 6)
+		B.geo(g, Cm.walk, cx, -0.06, cz, {"cast": false})
 
 static func paintR(B: FloorBuilder, Cm: Dictionary, q: int, r0: float, r1: float, u0: float, u1: float, mat: Material = null) -> void:
 	var r := sideRect(q, r0, r1, u0, u1)

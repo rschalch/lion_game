@@ -3,7 +3,7 @@ extends Node
 ## Floor f sits at y = f * H. Rects are Dictionaries {minX, maxX, minZ, maxZ}; points {x, z}.
 ## Identifiers keep their JS names so the ported modules read like the originals.
 
-const H := 7.0
+const H := 9.0   # tall enough for the atrium palms (up to 8.25 m on their dais) under the ceiling
 const FLOORS := 8
 const ROOF := 8
 const GROUND := 1
@@ -111,7 +111,7 @@ func voidsFor(f: int) -> Array:
 	return atrium + WELLS
 
 const ESC_W := 1.1
-const RUN := H * 2
+const RUN := H * 1.732   # a 30° escalator, the usual pitch (15.6 m long; the court ones must end inside the court)
 ## Stopped escalators: {f, axis: "x"|"z", c, low, high, anchor?}
 var RAMPS: Array = []
 
@@ -123,7 +123,8 @@ var ELEV := {
 var SERVICE := {"wing": "E", "side": -1, "slot": WING_SLOTS - 1}
 var LADDER: Dictionary = {}
 var OPS_SLOT := {"wing": "W", "side": 1, "slot": 1}
-var START_SLOT := {"wing": "W", "side": 1, "slot": 1}
+const START_ANCHOR := 5   # a cinema: anchorType(TOP, k) is "cinema" for odd k
+const START_TORCH_SLOT := ANCHOR_SLOT - 1   # the torch shop beside it, toward the atrium
 var OPS: Dictionary = {}
 var START: Dictionary = {}
 var HELIPAD: Dictionary = {}
@@ -214,9 +215,12 @@ func _init() -> void:
 		"console": slotPt(OPS_SLOT, 6, DEPTH - 2.1), "breaker": slotPt(OPS_SLOT, 0.9, 5),
 		"door": slotPt(OPS_SLOT, 6, 0.6), "inside": slotPt(OPS_SLOT, 6, 5),
 	}
-	var sd := rotPt(WINGS[START_SLOT.wing].rot, 0, -START_SLOT.side)
-	var sp := slotPt(START_SLOT, 6, DEPTH - 1.35)
-	START = {"f": GROUND, "x": sp.x, "z": sp.z, "yaw": atan2(-sd[0], -sd[1])}
+	# you wake in the top-floor cinema on the West wing (anchor 5), on the flat strip before the front
+	# row, facing the exit beside the screen nearest the torch shop
+	var sa: Dictionary = ANCHORS[START_ANCHOR]
+	var sp := anchorPt(sa, 12, 23)
+	var door := anchorPt(sa, 1.6, 16.5)   # facing the exit by the screen on the torch-shop side
+	START = {"f": TOP, "x": sp.x, "z": sp.z, "yaw": atan2(-(door.x - sp.x), -(door.z - sp.z))}
 	var hp := wingPt("E", 50, 0)
 	HELIPAD = {"x": hp.x, "z": hp.z, "r": 7.0}
 	LAYOUT = _makeLayout()
@@ -301,7 +305,7 @@ func _build_ramps() -> void:
 			for a in ANCHORS:
 				if (f + a.k) % 2 != 0: continue
 				var p := anchorPt(a, 12, 34)
-				var q := anchorPt(a, 12, 48)
+				var q := anchorPt(a, 12, 34 + RUN)
 				var ax := "x" if absf(q.x - p.x) > 1 else "z"
 				RAMPS.append({"f": f, "axis": ax, "c": p.z if ax == "x" else p.x, "low": p.x if ax == "x" else p.z, "high": q.x if ax == "x" else q.z, "anchor": a.k})
 
@@ -323,7 +327,6 @@ func _makeLayout() -> Array:
 				var a: Array = []
 				for i in range(WING_SLOTS): a.append(pickCode.call())
 				if w == SERVICE.wing and side == SERVICE.side: a[SERVICE.slot] = "S"
-				if f == GROUND and w == START_SLOT.wing and side == START_SLOT.side: a[START_SLOT.slot] = "F"
 				if f == OPS.f and w == OPS_SLOT.wing and side == OPS_SLOT.side: a[OPS_SLOT.slot] = "C"
 				for g in GALLERIES:
 					for p in g.passages:
@@ -350,6 +353,11 @@ func _makeLayout() -> Array:
 		var key: String = keys[int(floor(rnd.call() * keys.size()))]
 		var row: String = fl[key]
 		var idx := re_open.search(row).get_start()
+		if f == TOP:
+			# where you wake: the torch shop is the store right next door to the cinema, the first
+			# shopfront you pass on the way out
+			var sa: Dictionary = ANCHORS[START_ANCHOR]
+			key = "%s%d" % [sa.wing, sa.side]; row = fl[key]; idx = START_TORCH_SLOT
 		fl[key] = row.substr(0, idx) + "T" + row.substr(idx + 1)
 		out.append(fl)
 	return out
