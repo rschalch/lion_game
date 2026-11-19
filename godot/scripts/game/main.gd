@@ -98,7 +98,7 @@ func _ready() -> void:
 
 	var t0 := Time.get_ticks_msec()
 	FloorBuilder.ranged.clear(); FloorBuilder.setDrawDistance(FloorBuilder.VIS_END)   # static: the previous run's nodes are gone
-	world = World.buildWorld(self)
+	world = WorldBake.loadOrBuild(self)   # the baked mall (make bake), or built when that is stale
 	# the escape puzzles' props: built now so their colliders go into the floors' collider sets
 	puzzles = Puzzles.new(self)
 	puzzles.buildProps(world)
@@ -409,15 +409,14 @@ func _placePickups() -> void:
 	for st in rest.slice(0, 4): makePickup("battery", st.f, st.counter.x, st.counter.y, st.counter.z)
 	var mp := C.wingPt("W", C.WING_SLOTS * C.SW + 6, 19.5)
 	makePickup("map", C.GROUND, mp.x, 1.5, mp.z)
-	# two flashlights on the front of the display case of every torch shop
+	# two flashlights on one table of every torch shop, along its length (into the shop)
 	for t in world.torchShops:
-		var along := [1, 0] if absf(t.door.z - t.z) > absf(t.door.x - t.x) else [0, 1]
-		# the ones you can take, spaced along the front of the case (the display row is behind them)
-		var fr := Vector2(t.door.x - t.x, t.door.z - t.z).normalized() * 0.22
-		for k in [-1.2, 1.2]: makePickup("torch", t.f, t.x + along[0] * k + fr.x, 1.2, t.z + along[1] * k + fr.y)
+		var tt: Dictionary = t.torchTable
+		var inward := Vector2(t.x - t.door.x, t.z - t.door.z).normalized() * 0.4
+		for k in [-1.0, 1.0]: makePickup("torch", t.f, tt.x + inward.x * k, tt.y, tt.z + inward.y * k)
 		makePickup("battery", t.f, t.battery.x, t.battery.y, t.battery.z)
-		# and the night-vision goggles between the flashlights, in the shop next to the cinema
-		if t.f == C.TOP: makePickup("nvg", t.f, t.x + fr.x, 1.2, t.z + fr.y)
+		# and the night-vision goggles on the other table, in the shop next to the cinema
+		if t.f == C.TOP: makePickup("nvg", t.f, t.nvgTable.x, t.nvgTable.y, t.nvgTable.z)
 	# supplies behind locked doors: worth breaking in for (but breaking in is loud)
 	var locked: Array = U.shuffle(world.closedStores.duplicate())
 	for st in locked.slice(0, 7): makePickup("battery", st.f, st.counter.x, st.counter.y, st.counter.z)

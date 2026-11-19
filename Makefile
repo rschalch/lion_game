@@ -13,13 +13,13 @@ SHOT     = $(GODOT) --audio-driver Dummy --path $(PROJECT) res://tests/runner.ts
 
 # headless suites that `make test` runs, in order (screenshot and measuring tools: godot/tests/tools)
 TESTS ?= core lion lion_face audio cage bugs bugs2 bugs3 puzzle_logic puzzle_ui save world_parts nav models game lockdoor hunger circle yell prologue parking weather \
-         player city cpu hud settings textures world menu perf
+         player city cpu hud settings textures world menu perf bake
 
 LION_V2  := models/lion_v2
 LION_BLEND := $(LION_V2)/lion_v2_master.blend
 
 .DEFAULT_GOAL := help
-.PHONY: help play editor web test test-% shots lion-shots lion-model lion-anim lion-export lion models clean-shots
+.PHONY: help play editor web bake test test-% shots lion-shots lion-model lion-anim lion-export lion models clean-shots
 
 help: ## show this list
 	@grep -E '^[a-zA-Z_%-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*## "}{printf "  make %-14s %s\n", $$1, $$2}'
@@ -29,6 +29,9 @@ play: ## play the game (Godot)
 
 editor: ## open the Godot editor
 	$(GODOT) -e --path $(PROJECT)
+
+bake: ## build the mall once and save it (godot/baked/mall.scn): the game then loads it in ~0.9 s instead of building it in ~4 s. Run after changing the world scripts or models (the game builds it while the bake is stale)
+	$(SHOT) res://tests/tools/bake_world.gd
 
 web: ## serve the browser version at http://localhost:8765 (PORT=... to change)
 	@echo "open http://localhost:$(PORT)"

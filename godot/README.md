@@ -44,7 +44,12 @@ Choices are saved in `user://settings.cfg`.
 
 You can't save while the lion is hunting you or within 25 m on your floor, while you're on a ladder, an escalator or in a moving elevator, or once the flare is lit. The pause screen tells you why. Code: `scripts/game/save_game.gd`, `saveGame` / `loadGame` in `scripts/game/main.gd`. Test: `tests/save_test.gd`.
 
-The mall is generated from code at start-up, which takes about 6 s. Store signs and facades finish drawing during the first few seconds of play.
+**The baked mall.** The mall is generated from code, with fixed seeds, so it comes out the same every time. `make bake` builds it once and saves it to `baked/mall.scn`: the node tree, with the world data and the drawn textures in the same file. With the bake, start-up loads the mall in about 0.9 s instead of building it in about 4 s.
+
+- **When it's out of date:** the bake records a hash of `scripts/world/`, `scripts/core/`, `assets/models/` and `assets/fonts/` in `baked/mall.hash`. A change to any of those makes it stale. A stale or missing bake isn't an error: the game builds the mall from code, as before, prints `building the mall (…; make bake saves a new one)`, and the store signs finish drawing during the first seconds of play. Run `make bake` again after such a change.
+- **Not in git:** the bake is 80 MB, and it would be committed again after every world change, so `baked/` is in `.gitignore`. A fresh checkout builds the mall until you run `make bake`. An export includes the bake if it's there, and an export never checks the hash.
+- **Run it windowed:** `make bake` opens a window, because the textures are drawn on the GPU.
+- **Code and test:** `scripts/world/world_bake.gd`. `tests/bake_test.gd` (`make test-bake`) checks the bake against a fresh build: the same data, the same shared doors and materials, the same nodes. It skips while the bake is stale.
 
 ## What's different from the browser version
 
@@ -94,7 +99,7 @@ The mall is generated from code at start-up, which takes about 6 s. Store signs 
 | Folder | What |
 | --- | --- |
 | `scripts/core/` | Config (`C`), utilities (`U`), collision (`Phys`, `ColliderSet`), geometry (`Geo`), materials (`Mat`), floor builder |
-| `scripts/world/` | Mall (`World`, `WP`), city (`City`), procedural textures (`Tex`) |
+| `scripts/world/` | Mall (`World`, `WP`), city (`City`), procedural textures (`Tex`), the baked mall (`WorldBake`) |
 | `scripts/game/` | `Main` (loop and story), `Player`, `Lion`, `LionModel`, `NavGrid`, `CameraRig`, `GameInput`, `LightPool`, `Gfx`, `TorchBeam`, `Quality` |
 | `scripts/audio/` | `AudioEngine`, `AudioSynth`, `Music` |
 | `scripts/ui/` | `Hud` |

@@ -33,6 +33,9 @@ func run(root: Node, args: Array):
 		["aisle_left", at.call(3.0, 1.7), face.call(n.x, n.y), -0.05],
 		["aisle_right", at.call(3.0, -1.7), face.call(n.x, n.y), -0.05],
 		["back", at.call(10.5, 0.0), face.call(-n.x, -n.y), -0.1],
+		# the two tables by the side walls (flashlights on one, night-vision goggles on the other)
+		["table_a", at.call(1.0, 2.6), face.call(side.x - n.x * 0.3, side.y - n.y * 0.3), -0.45],
+		["table_b", at.call(1.0, -2.6), face.call(-side.x - n.x * 0.3, -side.y - n.y * 0.3), -0.45],
 	]
 	for v in views:
 		var p: Dictionary = v[1]

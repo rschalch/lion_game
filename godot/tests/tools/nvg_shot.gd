@@ -1,6 +1,6 @@
 extends RefCounted
-## Windowed: the same dark views with and without the night-vision goggles, the goggles on the torch
-## shop's display case, and a lightning strike seen through them.
+## Windowed: the same dark views with and without the night-vision goggles, the goggles on their
+## table in the torch shop, and a lightning strike seen through them.
 ## godot --audio-driver Dummy --path godot res://tests/runner.tscn -- res://tests/tools/nvg_shot.gd <out dir>
 var main
 func run(root: Node, args: Array):
@@ -19,10 +19,11 @@ func run(root: Node, args: Array):
 	main.weather._next = 1e9
 	var P = main.player
 	P.hasNvg = true; P.hasTorch = true
-	# the goggles on the display case
+	# the goggles on their table, seen from the middle of the shop's front
 	var t: Dictionary = main.world.torchShops.filter(func(s): return s.f == C.TOP)[0]
-	var dx: float = t.door.x - t.x; var dz: float = t.door.z - t.z
-	P.reset({"f": C.TOP, "x": t.x + dx * 0.35, "z": t.z + dz * 0.35, "yaw": atan2(dx, dz)}); P.pitch = -0.5
+	var nt: Dictionary = t.nvgTable
+	var ex: float = (t.door.x + t.x) / 2; var ez: float = (t.door.z + t.z) / 2
+	P.reset({"f": C.TOP, "x": ex, "z": ez, "yaw": atan2(ex - nt.x, ez - nt.z)}); P.pitch = -0.35
 	P.flashlight = true
 	for i in 60: await root.get_tree().process_frame
 	await load("res://tests/shot.gd").save(root, "%s/nvg_case.png" % out)

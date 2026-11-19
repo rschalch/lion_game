@@ -4,3 +4,5 @@ godot/.godot/
 tools/elevenlabs/audition/
 tools/elevenlabs/raw/
 __pycache__/
+# the baked mall (make bake): 80 MB, made again after every change to the world scripts
+godot/baked/

@@ -48,10 +48,12 @@ var doorSpecs: Array = []
 ## chunk instead of being merged vertex by vertex (P7: ~0.45 ms of GDScript per car, 2,500 cars).
 var instances := {}
 
+## root null: no groups are made (WorldBake fills in the baked ones).
 func _init(floor_index: int, root: Node3D) -> void:
 	f = floor_index
 	y0 = f * C.H
 	main = Batch.new(); ceil = Batch.new()
+	if root == null: return
 	group = Node3D.new(); group.name = "Floor%d" % f
 	ceilGroup = Node3D.new(); ceilGroup.name = "Ceil%d" % f
 	root.add_child(group); root.add_child(ceilGroup)

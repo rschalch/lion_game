@@ -91,8 +91,8 @@ static func torchShop(W: Dictionary, F, f: int, x0: float, s: float, M: Dictiona
 	var Z := func(d: float) -> float: return s * (SC + d)
 	F.box(cx, 0.55, Z.call(2.2), 4.2, 1.1, 1.1, M.glass, {"opaque": false})
 	F.box(cx, 0.5, Z.call(2.2), 4.0, 1.0, 1.0, M.frame, {"collide": false})
-	# the display: one tidy row of flashlights along the back of the case, all pointing out at you;
-	# the front of the case is left clear for the ones you can take (main.gd _placePickups)
+	# the display: one tidy row of flashlights along the back of the case, all pointing out at you
+	# (the ones you can take lie on a table by the side wall, see below)
 	for i in 7:
 		var tx := cx - 1.5 + i * 0.5
 		var d0 := 2.55   # depth of the body's centre; the head is towards the front (smaller depth)
@@ -105,7 +105,18 @@ static func torchShop(W: Dictionary, F, f: int, x0: float, s: float, M: Dictiona
 	W.lightSources.append({"f": f, "x": p.x, "y": f * C.H + 1.6, "z": p.z, "color": Mat.col(0xfff0c0), "intensity": 10, "distance": 9, "on": true})
 	outdoorGear(F, x0, s, M)
 	var bp = F.pt(x0 + 6.47, Z.call(6.0))   # a spare battery on the middle shelf, aisle side
-	W.torchShops.append({"f": f, "name": name, "x": p.x, "z": p.z, "door": q, "battery": {"x": bp.x, "y": 1.2, "z": bp.z}})
+	# two cloth-covered tables by the side walls, either side of the case, long side along the wall:
+	# the flashlights you can take lie on the left one, the night-vision goggles on the right one
+	# (main.gd _placePickups)
+	var tables := []
+	for tx in [x0 + 0.72, x0 + 11.28]:
+		var td: float = Z.call(2.3)
+		Models.put(F, "furniture/tableCloth", tx, 0, td, PI / 2)
+		F.collider(tx - 0.45, tx + 0.45, td - 0.85, td + 0.85, 0.65, "low")
+		var tp = F.pt(tx, td)
+		tables.append({"x": tp.x, "y": 0.75, "z": tp.z})
+	W.torchShops.append({"f": f, "name": name, "x": p.x, "z": p.z, "door": q, "battery": {"x": bp.x, "y": 1.2, "z": bp.z},
+			"torchTable": tables[0], "nvgTable": tables[1]})
 
 static var _gear: Dictionary = {}
 ## The rest of an outdoor shop's stock, round the shelves furnish() put up (three 6.5 m shelf units
