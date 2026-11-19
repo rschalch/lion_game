@@ -13,12 +13,12 @@ const STEP := 0.38
 # how far up an escalator's run you can still step onto it from the floor it starts on
 const BOARD := 1.6
 
-static func buildBody() -> Node3D:
+static func buildBody() -> PlayerBody:
 	var g := PlayerBody.new()
 	g.visible = false
 	return g
 
-var body: Node3D
+var body: PlayerBody
 var pos := Vector3()
 var vel := Vector2()
 var floor: int = 0
@@ -288,8 +288,4 @@ func _updateMantle(dt: float, onStep: Callable) -> void:
 		mantle = null; onStep.call("climb", surface)
 
 func syncBody(dt: float = 0.0) -> void:
-	if body is PlayerBody:
-		if body.visible: (body as PlayerBody).pose(self, dt)
-		return
-	body.position = pos
-	body.rotation.y = yaw
+	if body.visible: body.pose(self, dt)

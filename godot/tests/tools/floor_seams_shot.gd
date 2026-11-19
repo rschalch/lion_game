@@ -1,6 +1,6 @@
 extends RefCounted
 ## Windowed, muted: floor tile seams on a few levels, lights on.
-##   godot --audio-driver Dummy --path godot res://tests/runner.tscn -- res://tests/floor_seams_shot.gd <out dir> [tag]
+##   godot --audio-driver Dummy --path godot res://tests/runner.tscn -- res://tests/tools/floor_seams_shot.gd <out dir> [tag]
 var main
 func shot(root: Node, out: String, name: String, f: int, x: float, z: float, lx: float, ly: float, lz: float, wait := 40) -> void:
 	main.player.reset({"f": f, "x": x, "z": z, "yaw": atan2(-(lx - x), -(lz - z))}); main.player.flashlight = false

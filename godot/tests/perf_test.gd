@@ -6,7 +6,18 @@ var main
 
 func _ms(t0: int) -> float: return (Time.get_ticks_usec() - t0) / 1000.0
 
-func _counts(root: Node, pf: int) -> Dictionary:
+## Triangles in a mesh of any kind: only an ArrayMesh has surface_get_array_index_len (a
+## CylinderMesh and the other primitives don't).
+static func _tris(m: Mesh) -> int:
+	if m is ArrayMesh:
+		var n := 0
+		for s in m.get_surface_count():
+			var il: int = m.surface_get_array_index_len(s)
+			n += (il if il > 0 else m.surface_get_array_len(s)) / 3
+		return n
+	return m.get_faces().size() / 3
+
+func _counts(root: Node, _pf: int) -> Dictionary:
 	var mi := 0
 	var vis := 0
 	var mats := {}
@@ -18,7 +29,7 @@ func _counts(root: Node, pf: int) -> Dictionary:
 		for c in n.get_children(): stack.append(c)
 		if n is MeshInstance3D and n.mesh:
 			mi += 1
-			for s in n.mesh.get_surface_count(): tris += n.mesh.surface_get_array_index_len(s) / 3
+			tris += _tris(n.mesh)
 			if n.material_override: mats[n.material_override] = true
 			else:
 				for s in n.mesh.get_surface_count():
@@ -28,7 +39,7 @@ func _counts(root: Node, pf: int) -> Dictionary:
 		elif n is MultiMeshInstance3D:
 			mi += 1
 			var mm: MultiMesh = n.multimesh
-			for s in mm.mesh.get_surface_count(): tris += mm.mesh.surface_get_array_index_len(s) / 3 * mm.instance_count
+			if mm and mm.mesh: tris += _tris(mm.mesh) * mm.visible_instance_count if mm.visible_instance_count >= 0 else _tris(mm.mesh) * mm.instance_count
 	return {"meshes": mi, "materials": mats.size(), "tris": tris}
 
 func _load(root: Node) -> float:

@@ -50,7 +50,6 @@ func setNightVision(on: bool, flash: float, dt: float) -> void:
 		nvgMat.set_shader_parameter("flash", flash)
 var hemiSky: DirectionalLight3D      # hemisphere light = ambient (s+g)/2 + (s-g)/2 * N.y, built from
 var hemiGround: DirectionalLight3D   # a light from above and a negative light from below
-var ssaoEnabled := true
 var quality: Quality
 var flashlight: SpotLight3D          # SpotLight(0xfff0d8, 0, 60, 0.48, 0.55, 0.7) + torchCookie + shadow
 var beam: TorchBeam
@@ -242,7 +241,7 @@ func setLitFloors(mask: int) -> void:
 	for l in litFill:
 		l.light_cull_mask = mask; l.visible = mask != 0
 
-func updateAmbient(dt: float, hemiT: float, outdoorsOrRoof: bool, fogC: Color, fogD: float, playerPos: Vector3 = Vector3.ZERO, _pf: int = 0) -> void:
+func updateAmbient(dt: float, hemiT: float, outdoorsOrRoof: bool, fogC: Color, fogD: float, playerPos: Vector3 = Vector3.ZERO) -> void:
 	hemi += (hemiT - hemi) * minf(1.0, dt * 2)
 	setIntensity(moonDir, MOON_DIR if outdoorsOrRoof else 0.0)
 	moonDir.shadow_enabled = outdoorsOrRoof and quality.level < 2
@@ -251,7 +250,6 @@ func updateAmbient(dt: float, hemiT: float, outdoorsOrRoof: bool, fogC: Color, f
 	setFogDensity(_fogDensity + (fogD - _fogDensity) * minf(1.0, dt * 2))
 
 func setSSAO(on: bool) -> void:
-	ssaoEnabled = on
 	if env: env.ssao_enabled = on
 
 static var _shaders := {}
@@ -309,8 +307,6 @@ static func setIntensity(l: Light3D, intensity: float) -> void:
 	l.set_meta("I", intensity)
 	l.light_energy = maxf(0.0, intensity) / PI
 	l.visible = intensity > 0.0
-
-static func getIntensity(l: Light3D) -> float: return l.get_meta("I", 0.0)
 
 ## Three's light.position + light.target.position: place a spot/directional light and point it.
 static func aim(n: Node3D, pos: Vector3, target: Vector3) -> void:

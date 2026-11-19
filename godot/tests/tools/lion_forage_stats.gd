@@ -1,7 +1,7 @@
 extends RefCounted
 ## Measurement (headless, ~1 min): how much of 30 minutes the lion spends foraging, with a player
 ## standing in the open, before and after it has seen you (BUGS.md B27). Prints; no pass/fail.
-##   godot --headless --path godot res://tests/runner.tscn -- res://tests/lion_forage_stats.gd
+##   godot --headless --path godot res://tests/runner.tscn -- res://tests/tools/lion_forage_stats.gd
 var main
 const DT := 1.0 / 30
 func simRun(tag: String, minutes: float, pl: Dictionary, knows: bool) -> void:

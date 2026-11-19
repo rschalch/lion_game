@@ -1,6 +1,6 @@
 extends RefCounted
 ## Windowed, muted: a staff storeroom door open, then shut and locked, seen from the corridor.
-##   godot --audio-driver Dummy --path godot res://tests/runner.tscn -- res://tests/lockdoor_shot.gd <out dir>
+##   godot --audio-driver Dummy --path godot res://tests/runner.tscn -- res://tests/tools/lockdoor_shot.gd <out dir>
 func run(root: Node, args: Array):
 	var out: String = args[0]
 	var main = load("res://scenes/main.tscn").instantiate()

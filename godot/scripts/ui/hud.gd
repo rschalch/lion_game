@@ -48,7 +48,7 @@ var puzzle: PuzzlePanel          # the escape puzzles' panel (scripts/ui/puzzle_
 var puzzleOpen: bool:
 	get: return puzzle != null and puzzle.visible
 
-var _obj = null
+var _obj := ""   # the objective shown; "" before the first (no sound for that one, B55)
 var _prompt = null
 var _inv = null
 var _floor = null
@@ -57,7 +57,7 @@ var _view := {}
 var _mapState := {}
 var _fonts := {}
 var _anim := {"pulse": 99.0, "toast": 99.0, "flash": 99.0, "promptA": 0.0, "promptT": 0.0, "danger": 0.0, "dangerT": 0.0, "stam": 1.0, "batt": 1.0, "stamT": 1.0, "battT": 1.0, "hung": 0.2, "hungT": 0.2}
-var _flashColor := Color(160 / 255.0, 0, 0, 0.85)
+const FLASH_COLOR := Color(160 / 255.0, 0, 0, 0.85)
 var _grainMat: ShaderMaterial
 var _cons := {}
 var _battLow := false
@@ -242,7 +242,7 @@ func _build() -> void:
 	_grainMat = ShaderMaterial.new(); _grainMat.shader = gs; g.material = _grainMat
 	add_child(g); el.grain = g
 	g.visible = false   # film grain: off unless turned on in Settings
-	var fl := ColorRect.new(); _full(fl); fl.mouse_filter = Control.MOUSE_FILTER_IGNORE; fl.color = _flashColor; fl.modulate.a = 0.0
+	var fl := ColorRect.new(); _full(fl); fl.mouse_filter = Control.MOUSE_FILTER_IGNORE; fl.color = FLASH_COLOR; fl.modulate.a = 0.0
 	add_child(fl); el.flash = fl
 
 	var hud := Control.new(); _full(hud); hud.mouse_filter = Control.MOUSE_FILTER_IGNORE; hud.visible = false
@@ -810,6 +810,9 @@ func setEnd(title: String, html: String, showRetry: bool) -> void:
 	_html(el.endText, html)
 	el.retryBtn.visible = showRetry
 
+## A new run: the next objective is the first again (no "new objective" sound).
+func resetObjective() -> void: _obj = ""
+
 func objective(text: String) -> void:
 	if _obj == text: return
 	if _obj != "": ui("objective")   # not for the first one, as the game starts
@@ -845,7 +848,7 @@ func inventory(p, inserted, solved := 0) -> void:
 	if html != _inv:
 		_inv = html; _html(el.invText, html)
 
-func floor(f: int) -> void:
+func showFloor(f: int) -> void:
 	var t: String = C.FLOOR_NAME[f]
 	if _floor != t:
 		_floor = t; el.floor.text = t
@@ -856,9 +859,8 @@ func mode(m: String) -> void:
 func danger(v: float) -> void:
 	_anim.dangerT = v
 
-func flash(color = "rgba(160,0,0,0.85)") -> void:
-	_flashColor = color if color is Color else _cssColor(str(color))
-	el.flash.color = _flashColor
+## The red flash as it gets you.
+func flash() -> void:
 	_anim.flash = 0.0
 
 func timer(text: String) -> void:
@@ -962,48 +964,55 @@ func _process(dt: float) -> void:
 	for id in ["intro", "pause", "end", "settings"]:
 		if el[id].visible: _fitCard(id)
 
-static func _cssColor(s: String) -> Color:
-	s = s.strip_edges()
-	if s.begins_with("rgb"):
-		var nums := s.substr(s.find("(") + 1, s.find(")") - s.find("(") - 1).split(",")
-		return Color(float(nums[0]) / 255.0, float(nums[1]) / 255.0, float(nums[2]) / 255.0, float(nums[3]) if nums.size() > 3 else 1.0)
-	return Color.html(s)
-
 # ---------------------------------------------------------------- minimap
+## The floor plans are drawn the first time each is shown (P17: all nine at load was 39 MB of
+## textures, and only your floor's is ever drawn, none until you have the map).
+var _mapWorld = null
+var _solids := {}   # colour -> a scratch image filled with it, for blending translucent rects
 func buildMaps(world) -> void:
-	floorMaps = []
-	var city = world.get("city") if world is Dictionary else world.city
-	for f in C.ROOF + 1:
-		_f = f
-		var N := int(ceil(_span(f) * MAP_K))
-		var img := Image.create(N, N, false, Image.FORMAT_RGBA8)
-		img.fill(Color8(8, 11, 18))
-		var solids := {}
-		var rect := func(r, col: Color):
-			var a := _pre(r.minX, r.minZ); var b := _pre(r.maxX, r.maxZ)
-			var x0 := int(round(a.x)); var y0 := int(round(a.y))
-			var w := maxi(1, int(round(b.x)) - x0); var h := maxi(1, int(round(b.y)) - y0)
-			var rr := Rect2i(x0, y0, w, h).intersection(Rect2i(0, 0, N, N))
-			if rr.size.x <= 0 or rr.size.y <= 0: return
-			if col.a >= 1.0: img.fill_rect(rr, col); return
-			if not solids.has(col):
-				var s := Image.create(N, N, false, Image.FORMAT_RGBA8); s.fill(col); solids[col] = s
-			img.blend_rect(solids[col], Rect2i(Vector2i.ZERO, rr.size), rr.position)
-		if f == C.GROUND and city: # streets: roads dark, sidewalks and car parks lighter, blocks solid
-			for r in city.get("mapRoads", []): rect.call(r, Color8(20, 22, 26))
-			for r in city.get("mapPark", []): rect.call(r, Color8(20, 34, 22))
-			for r in city.get("mapWalks", []): rect.call(r, Color8(38, 40, 44))
-			for r in city.get("mapBlocks", []): rect.call(r, Color8(70, 66, 60))
-		for r in C.FOOTPRINT: rect.call(r, Color8(26, 34, 50))
-		var cols = world.floors[f].colliders
-		for col in cols:
-			if f == C.GROUND and (col.get("top", 0.0) > 100 or col.get("tree", false)): continue
-			if col.get("door", false) or col.has("bot"): continue
-			rect.call(col, Color(170 / 255.0, 185 / 255.0, 210 / 255.0, 0.75) if col.get("top", 3.0) > 2.5 and not col.get("walk", false) else Color(120 / 255.0, 135 / 255.0, 160 / 255.0, 0.45))
-		floorMaps.append(ImageTexture.create_from_image(img))
+	_mapWorld = world
+	floorMaps = []; floorMaps.resize(C.ROOF + 1)
+	_solids.clear()
 
-## the pre-rendered plan of floor f (main.js used hud.floorMaps[0] as a canvas texture)
-func floorMapTexture(f: int) -> Texture2D: return floorMaps[f] if f < floorMaps.size() else null
+## the plan of floor f (main.js used hud.floorMaps[0] as a canvas texture), drawn on first use
+func floorMapTexture(f: int) -> Texture2D:
+	if f < 0 or f >= floorMaps.size(): return null
+	if floorMaps[f] == null and _mapWorld != null: floorMaps[f] = _buildMap(f)
+	return floorMaps[f]
+
+func _buildMap(f: int) -> ImageTexture:
+	var world = _mapWorld
+	var city = world.get("city") if world is Dictionary else world.city
+	var keep := _f
+	_f = f
+	var N := int(ceil(_span(f) * MAP_K))
+	var img := Image.create(N, N, false, Image.FORMAT_RGBA8)
+	img.fill(Color8(8, 11, 18))
+	var rect := func(r, col: Color):
+		var a := _pre(r.minX, r.minZ); var b := _pre(r.maxX, r.maxZ)
+		var x0 := int(round(a.x)); var y0 := int(round(a.y))
+		var w := maxi(1, int(round(b.x)) - x0); var h := maxi(1, int(round(b.y)) - y0)
+		var rr := Rect2i(x0, y0, w, h).intersection(Rect2i(0, 0, N, N))
+		if rr.size.x <= 0 or rr.size.y <= 0: return
+		if col.a >= 1.0: img.fill_rect(rr, col); return
+		# one scratch image per colour, shared by every floor (grown when a bigger plan needs it)
+		var sc: Image = _solids.get(col)
+		if sc == null or sc.get_width() < rr.size.x or sc.get_height() < rr.size.y:
+			sc = Image.create(N, N, false, Image.FORMAT_RGBA8); sc.fill(col); _solids[col] = sc
+		img.blend_rect(sc, Rect2i(Vector2i.ZERO, rr.size), rr.position)
+	if f == C.GROUND and city: # streets: roads dark, sidewalks and car parks lighter, blocks solid
+		for r in city.get("mapRoads", []): rect.call(r, Color8(20, 22, 26))
+		for r in city.get("mapPark", []): rect.call(r, Color8(20, 34, 22))
+		for r in city.get("mapWalks", []): rect.call(r, Color8(38, 40, 44))
+		for r in city.get("mapBlocks", []): rect.call(r, Color8(70, 66, 60))
+	for r in C.FOOTPRINT: rect.call(r, Color8(26, 34, 50))
+	var cols = world.floors[f].colliders
+	for col in cols:
+		if f == C.GROUND and (col.get("top", 0.0) > 100 or col.get("tree", false)): continue
+		if col.get("door", false) or col.has("bot"): continue
+		rect.call(col, Color(170 / 255.0, 185 / 255.0, 210 / 255.0, 0.75) if col.get("top", 3.0) > 2.5 and not col.get("walk", false) else Color(120 / 255.0, 135 / 255.0, 160 / 255.0, 0.45))
+	_f = keep
+	return ImageTexture.create_from_image(img)
 
 func _min(f: int) -> float: return -C.CITY_EXT if f == C.GROUND else C.XMIN
 func _span(f: int) -> float: return C.CITY_EXT * 2 + 4 if f == C.GROUND else SPAN
@@ -1048,7 +1057,8 @@ func _drawMapCanvas(g: Control) -> void:
 	var s := _mapState; var MS: int = s.ms; var f: int = s.f; var full: bool = s.full
 	g.draw_rect(Rect2(0, 0, MS, MS), Color8(8, 11, 18))
 	# drawImage(floorMap, sx, sy, span*K, span*K, 0, 0, size, size) with the source clipped to the image
-	var tex: Texture2D = floorMaps[f]
+	var tex: Texture2D = floorMapTexture(f)
+	if tex == null: return
 	var src0 := _pre(_view.cx - s.span / 2.0, _view.cz - s.span / 2.0, f)
 	var sw: float = s.span * MAP_K
 	var N := float(tex.get_width())

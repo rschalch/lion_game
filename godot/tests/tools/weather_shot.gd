@@ -1,7 +1,7 @@
 extends RefCounted
 ## Windowed: the same views without and at the peak of a close lightning strike (atrium gallery,
 ## a court's curtain wall, the roof), and a dark corridor with only a few stores lit.
-## godot --audio-driver Dummy --path godot res://tests/runner.tscn -- res://tests/weather_shot.gd <out dir>
+## godot --audio-driver Dummy --path godot res://tests/runner.tscn -- res://tests/tools/weather_shot.gd <out dir>
 var main
 func run(root: Node, args: Array):
 	var out: String = args[0]

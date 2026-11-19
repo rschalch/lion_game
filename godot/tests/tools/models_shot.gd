@@ -1,6 +1,6 @@
 extends RefCounted
 ## Windowed, muted: screenshots of the player, the escalators, the mannequins and the helicopter.
-##   godot --audio-driver Dummy --path godot res://tests/runner.tscn -- res://tests/models_shot.gd <out dir>
+##   godot --audio-driver Dummy --path godot res://tests/runner.tscn -- res://tests/tools/models_shot.gd <out dir>
 var main
 var cam: Camera3D
 func look(root: Node, out: String, name: String, f: int, px: float, pz: float, from: Vector3, to: Vector3, wait := 30) -> void:

@@ -1,7 +1,7 @@
 extends RefCounted
 ## Windowed: frames a few apart from a still camera, to find what blinks (compare them), and the
 ## frame time looking down the atrium from the top floor (the floors below drawn).
-## godot --audio-driver Dummy --path godot res://tests/runner.tscn -- res://tests/blink_probe.gd <out dir>
+## godot --audio-driver Dummy --path godot res://tests/runner.tscn -- res://tests/tools/blink_probe.gd <out dir>
 var main
 func run(root: Node, args: Array):
 	var out: String = args[0]

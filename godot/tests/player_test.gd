@@ -1,14 +1,15 @@
 extends RefCounted
 ## Player port vs the JS logic: the same scripted scenarios run through src/player.js in node
-## (three.js stubbed) gave REF below. Also checks GameInput key naming and LightPool selection.
+## (three.js stubbed) gave REF below (with 7 m floors; y is checked as f * C.H + lift, so the
+## reference holds for any floor height). Also checks GameInput key naming and LightPool selection.
 const REF := {
-	"S1wall": {"x": 300, "y": 14, "z": 297.35, "f": 2, "lift": 0, "eyeH": 1.74, "stamina": 1, "speed": 0, "ramp": false, "air": false, "steps": "walk"},
-	"S2stairs": {"x": 400, "y": 14, "z": 287.4583, "f": 2, "lift": 0, "eyeH": 1.5947, "stamina": 1, "speed": 4.3, "ramp": false, "air": false, "steps": "walk,walk,walk,walk,walk,landHard"},
-	"S3mantle": {"x": 500, "y": 14.8911, "z": 295.9207, "f": 2, "lift": 0.8911, "eyeH": 1.7382, "stamina": 1, "speed": 4.2687, "ramp": false, "air": true, "steps": "climb,walk"},
-	"S4ramp": {"x": 23.1417, "y": 21, "z": -24, "f": 3, "lift": 0, "eyeH": 1.74, "stamina": 1, "speed": 4.3, "ramp": false, "air": false, "steps": "walk,walk,walk,walk,walk,walk,walk,walk,walk,walk"},
-	"S5sprint": {"x": 593.6217, "y": 14, "z": 279.3807, "f": 2, "lift": 0, "eyeH": 1.74, "stamina": 0.794, "speed": 7.4, "ramp": false, "air": false, "steps": "sprint,sprint,sprint,sprint,sprint,sprint,sprint,sprint"},
-	"S6jump": {"x": 700, "y": 14.9394, "z": 300, "f": 2, "lift": 0.9394, "eyeH": 1.74, "stamina": 0.95, "speed": 0, "ramp": false, "air": true, "steps": "jump"},
-	"S7tooHigh": {"x": 800, "y": 14, "z": 298.35, "f": 2, "lift": 0, "eyeH": 1.6949, "stamina": 1, "speed": 0, "ramp": false, "air": false, "steps": "jump,landHard"},
+	"S1wall": {"x": 300, "z": 297.35, "f": 2, "lift": 0, "eyeH": 1.74, "stamina": 1, "speed": 0, "ramp": false, "air": false, "steps": "walk"},
+	"S2stairs": {"x": 400, "z": 287.4583, "f": 2, "lift": 0, "eyeH": 1.5947, "stamina": 1, "speed": 4.3, "ramp": false, "air": false, "steps": "walk,walk,walk,walk,walk,landHard"},
+	"S3mantle": {"x": 500, "z": 295.9207, "f": 2, "lift": 0.8911, "eyeH": 1.7382, "stamina": 1, "speed": 4.2687, "ramp": false, "air": true, "steps": "climb,walk"},
+	"S4ramp": {"x": 23.1417, "z": -24, "f": 3, "lift": 0, "eyeH": 1.74, "stamina": 1, "speed": 4.3, "ramp": false, "air": false, "steps": "walk,walk,walk,walk,walk,walk,walk,walk,walk,walk"},
+	"S5sprint": {"x": 593.6217, "z": 279.3807, "f": 2, "lift": 0, "eyeH": 1.74, "stamina": 0.794, "speed": 7.4, "ramp": false, "air": false, "steps": "sprint,sprint,sprint,sprint,sprint,sprint,sprint,sprint"},
+	"S6jump": {"x": 700, "z": 300, "f": 2, "lift": 0.9394, "eyeH": 1.74, "stamina": 0.95, "speed": 0, "ramp": false, "air": true, "steps": "jump"},
+	"S7tooHigh": {"x": 800, "z": 298.35, "f": 2, "lift": 0, "eyeH": 1.6949, "stamina": 1, "speed": 0, "ramp": false, "air": false, "steps": "jump,landHard"},
 }
 var fails := 0
 
@@ -21,6 +22,8 @@ func check(name: String, got: Dictionary) -> void:
 		if a is float or a is int:
 			if absf(float(a) - float(b)) > 5e-3: bad.append("%s %s!=%s" % [k, b, a])
 		elif a != b: bad.append("%s %s!=%s" % [k, b, a])
+	var wantY: float = got.f * C.H + got.lift
+	if absf(got.y - wantY) > 5e-3: bad.append("y %s!=%s" % [got.y, wantY])
 	if bad.is_empty(): print("OK   ", name, " ", got)
 	else:
 		fails += 1; print("FAIL ", name, " ", bad, " ", got)
@@ -64,11 +67,11 @@ func run(_root: Node, _args: Array):
 	# scripted move (elevator ride): ends on the end floor
 	var p := Player.new({"f": 1, "x": 0.0, "z": 0.0, "yaw": 0.0})
 	var done := [false]
-	p.startScript([{"x": 0.0, "y": 7.0, "z": 0.0}, {"x": 0.0, "y": 21.0, "z": 0.0}], 2.0, 3, {"onDone": func(): done[0] = true})
+	p.startScript([{"x": 0.0, "y": C.H, "z": 0.0}, {"x": 0.0, "y": 3 * C.H, "z": 0.0}], 2.0, 3, {"onDone": func(): done[0] = true})
 	var I := GameInput.new()
 	for i in 130: p.update(1.0 / 60, I, [[], [], [], []], 0.002, func(_k, _s): pass)
 	print("script: floor ", p.floor, " y ", p.pos.y, " done ", done[0])
-	if p.floor != 3 or p.pos.y != 21.0 or not done[0] or p.scripted != null: fails += 1; print("FAIL script")
+	if p.floor != 3 or p.pos.y != 3 * C.H or not done[0] or p.scripted != null: fails += 1; print("FAIL script")
 	# GameInput key names
 	var e := InputEventKey.new(); e.physical_keycode = KEY_W
 	var e2 := InputEventKey.new(); e2.physical_keycode = KEY_SHIFT; e2.location = KEY_LOCATION_RIGHT
@@ -81,8 +84,8 @@ func run(_root: Node, _args: Array):
 	# LightPool: nearest sources on the floor become lights; isLitAt
 	var holder := Node3D.new(); _root.add_child(holder)
 	var srcs := []
-	for i in 6000: srcs.append({"f": i % 8, "x": randf_range(-200, 200), "y": (i % 8) * 7.0 + 3.4, "z": randf_range(-200, 200), "color": Color(1, 0.9, 0.8), "intensity": 9.0, "distance": 16.0, "on": true, "flicker": ["dying", "strobe", true, false, false][i % 5]})
-	srcs.append({"f": 2, "x": 0.0, "y": 17.4, "z": 0.0, "color": Color(1, 1, 1), "intensity": 13.0, "distance": 20.0, "on": true})
+	for i in 6000: srcs.append({"f": i % 8, "x": randf_range(-200, 200), "y": (i % 8) * C.H + 3.4, "z": randf_range(-200, 200), "color": Color(1, 0.9, 0.8), "intensity": 9.0, "distance": 16.0, "on": true, "flicker": ["dying", "strobe", true, false, false][i % 5]})
+	srcs.append({"f": 2, "x": 0.0, "y": 2 * C.H + 3.4, "z": 0.0, "color": Color(1, 1, 1), "intensity": 13.0, "distance": 20.0, "on": true})
 	var pool := LightPool.new(holder, srcs, 32)
 	var t0 := Time.get_ticks_usec()
 	for i in 60: pool.update(1.0 / 60, 0.0, 15.5, 0.0, 2, [false, false, false, false, false, false, false, false, false])
@@ -103,12 +106,13 @@ func run(_root: Node, _args: Array):
 	var pl := Player.new({"f": 2, "x": 0.0, "z": 0.0, "yaw": 0.0})
 	_root.add_child(pl.body)
 	var rig := CameraRig.new(cam, {"floors": floors})
+	rig.colliderSets = floors.map(func(fl): return ColliderSet.new(fl.colliders))
 	rig.update(pl, 0.016)
 	var okFirst := cam.position.is_equal_approx(pl.eye())
 	rig.cycle(); rig.update(pl, 0.016)
 	var thirdZ := cam.position.z   # wall 1 m behind: the camera is pulled in to ~0.75 m back
 	rig.cycle(); rig.update(pl, 0.016)
-	var topOk: bool = rig.mode == "top" and cam.fov == 55.0 and absf(cam.position.y - (14 + 24)) < 1e-3 and floors[2].group.visible and not floors[2].ceilGroup.visible and not floors[3].group.visible and floors[1].ceilGroup.visible
+	var topOk: bool = rig.mode == "top" and cam.fov == 55.0 and absf(cam.position.y - (2 * C.H + 24)) < 1e-3 and floors[2].group.visible and not floors[2].ceilGroup.visible and not floors[3].group.visible and floors[1].ceilGroup.visible
 	print("rig: first ", okFirst, " third z ", snappedf(thirdZ, 0.001), " top ", topOk, " body visible ", pl.body.visible)
 	if not okFirst or thirdZ > 0.8 or thirdZ < 0.5 or not topOk: fails += 1; print("FAIL rig")
 	print("fails: ", fails)

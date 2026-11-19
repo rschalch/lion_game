@@ -12,8 +12,8 @@ var shake := 0.0
 var snap := true
 var topPos := Vector3()
 var thirdDist := 3.0
-## Per-floor ColliderSet (main.floorColliders): the third-person wall check probes up to 28 points
-## a frame, and a raw collider array would be scanned in full for each one.
+## Per-floor ColliderSet (main.floorColliders), one for every floor: the third-person wall check
+## probes up to 28 points a frame, and a raw collider array would be scanned in full for each one.
 var colliderSets: Array = []
 ## Set by main each frame: whether the car park (B1, 3 M triangles of cars) can be seen at all.
 var b1Shown := true
@@ -67,10 +67,10 @@ func update(player: Player, dt: float) -> void:
 		var px := eye.x + rx * 0.45
 		var py := eye.y + 0.25
 		var pz := eye.z + rz * 0.45
-		var cols = colliderSets[player.floor] if player.floor < colliderSets.size() else world.floors[player.floor].colliders
+		var cols = colliderSets[player.floor]
 		# on an escalator you keep the floor you boarded at until the ride ends: measure from your
 		# feet there, or the camera hits the band's top and collapses into you (B31)
-		var floorY: float = player.pos.y if player.ramp != null else player.floor * C.H   # JS has `player.floor * 6` (stale floor height); H is 7
+		var floorY: float = player.pos.y if player.ramp != null else player.floor * C.H
 		var d := thirdDist
 		var s := 0.3
 		while s <= thirdDist:

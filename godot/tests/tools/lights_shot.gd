@@ -1,7 +1,7 @@
 extends RefCounted
 ## Windowed (needs a GPU): the same spots with different floors' lights on, to judge how a lit
 ## floor reads, from itself and from across the atrium.
-##   godot --path godot res://tests/runner.tscn -- res://tests/lights_shot.gd <out dir>
+##   godot --path godot res://tests/runner.tscn -- res://tests/tools/lights_shot.gd <out dir>
 var main
 
 func run(root: Node, args: Array):

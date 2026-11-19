@@ -12,7 +12,7 @@ extends RefCounted
 ##               on the next start or restart)
 ##   difficulty: "easy" | "medium" | "hard": how far the lion sees you (Lion.SIGHT); medium by default
 
-const PATH := "user://settings.cfg"
+static var PATH := "user://settings.cfg"   # tests point it at a file of their own
 const HEIGHTS := [2160, 1800, 1440, 1200, 1080, 900, 768, 720, 540]
 
 var display := "fullscreen"

@@ -38,9 +38,6 @@ func _init(h: Hud) -> void:
 	_panel.custom_minimum_size.x = 520
 	cc.add_child(_panel)
 
-var isOpen: bool:
-	get: return visible
-
 # ---------------------------------------------------------------- open / close
 func open(d: Dictionary) -> void:
 	def = d; type = d.type; _done = false; _lockT = 0.0; _ui = {}

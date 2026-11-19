@@ -43,10 +43,6 @@ func apply() -> void:
 	RenderingServer.positional_soft_shadow_filter_set_quality(q.shadow)
 	RenderingServer.directional_soft_shadow_filter_set_quality(q.shadow)
 	if pool: pool.limit = maxi(4, int(round(pool.lights.size() * q.lights)))
-	resize()
-
-func resize() -> void:
-	pass # Godot resizes its buffers itself
 
 func cycle() -> String:
 	auto = false; level = (level + 1) % QUALITY.size(); apply(); return QUALITY[level].name

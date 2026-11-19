@@ -21,8 +21,6 @@ extends RefCounted
 ##   static pool; it is refilled from cached solid runs when the lion searches on another floor
 ##   (a few ms). The ground floor's outdoor view (the whole city) keeps its own.
 
-const DIRS_NOTE := "8 directions, no corner cutting"
-
 var minX: float
 var minZ: float
 var cell: float

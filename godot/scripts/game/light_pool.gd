@@ -21,7 +21,7 @@ var fade := PackedFloat32Array()
 var intensity := PackedFloat32Array() # current intensity per light, Three units (JS l.intensity)
 var timer := 0.0
 var limit := 0                        # how many pool lights may be used (Quality can lower it)
-var _flickering := {}                 # f -> the sources on that floor that flicker
+var _faulty: Array = []               # the faulty lamps that have a sign (refreshSigns)
 ## the power cut: the lamps that still burn without mains power (lit stores, live fixtures, signs)
 ## glow at this share until the power comes back; power lamps, skylights and exit lights (keep) don't
 var blackout := 1.0
@@ -50,15 +50,18 @@ func _init(parent: Node, sources_: Array, n: int = 32) -> void:
 	for pg in Tex._neonPages: pageMats[pg.mat] = true
 	for i in sources.size():
 		var s: Dictionary = sources[i]
-		s.flick = 1.0; s.flickT = randf() * 5
+		# Faulty lamps no longer blink (fast strobing read as a broken render): a "dying" tube is
+		# dead, dark with a faint glow left in its glass, and every other faulty lamp burns steadily.
+		var fl = s.get("flicker", false)
+		s.flick = 0.0 if (fl is String and fl == "dying") else 1.0
 		# never dim a shared neon atlas page (one light would dim 48 signs); take the base colour
-		# now, before any flicker has touched the material
+		# now, before anything has touched the material
 		var sm = s.get("signMat")
 		if sm and pageMats.has(sm): s.erase("signMat")
 		elif sm and not s.has("signBase"): s.signBase = Mat.get_color(sm)
-		if _truthy(s.get("flicker", false)):
-			if not _flickering.has(s.f): _flickering[s.f] = []
-			_flickering[s.f].append(s)
+		# (their glass is dimmed by refreshSigns, which main's first applyBlackout calls once it has
+		# read every neon material's full colour)
+		if _truthy(fl) and s.get("signMat") and s.has("signBase"): _faulty.append(s)
 		var f: int = s.f
 		if not _byFloor.has(f): _byFloor[f] = PackedInt32Array()
 		_byFloor[f].append(i)
@@ -85,30 +88,14 @@ static func _isOn(s: Dictionary, powerFloors: Array) -> bool:
 
 var lionFloor := -1   # set by main each frame
 func update(dt: float, px: float, py: float, pz: float, floor_: int, powerFloors: Array) -> void:
-	# flicker state for the sources on the floors that are drawn (two either side of yours)
-	for ff in range(floor_ - 2, floor_ + 3):
-		for s in _flickering.get(ff, []): _flick(s, dt)
 	# a strike: hand the lamps by the glass their lights at once (they're skipped while it's dark)
 	if skyFlash > 0.0 and _skyWas <= 0.0: timer = 0.0
 	_skyWas = skyFlash
 	_assign(dt, px, py, pz, floor_, powerFloors)
 
-## Faulty lamps no longer blink (fast strobing read as a broken render): a "dying" tube is dead,
-## dark with a faint glow left in it, and every other faulty lamp burns steadily. Set once.
-func _flick(s: Dictionary, _dt: float) -> void:
-	if s.flickT > 1e8: return
-	var fl = s.flicker
-	s.flick = 0.0 if (fl is String and fl == "dying") else 1.0
-	s.flickT = 1e9
-	var sm = s.get("signMat")
-	if sm: Mat.set_brightness(sm, s.signBase, (0.12 + s.flick * 0.88) * blackout)
-
 ## the power coming back or going (main.applyBlackout): the faulty lamps' glass follows
 func refreshSigns() -> void:
-	for ff in _flickering:
-		for s in _flickering[ff]:
-			var sm = s.get("signMat")
-			if sm and s.flickT > 1e8: Mat.set_brightness(sm, s.signBase, (0.12 + s.flick * 0.88) * blackout)
+	for s in _faulty: Mat.set_brightness(s.signMat, s.signBase, (0.12 + s.flick * 0.88) * blackout)
 
 func _assign(dt: float, px: float, py: float, pz: float, floor_: int, powerFloors: Array) -> void:
 	timer -= dt
@@ -169,6 +156,7 @@ func _assign(dt: float, px: float, py: float, pz: float, floor_: int, powerFloor
 			# the slab onto yours)
 			var m: int = (0xFFFFF & ~Lion.LIGHT_LAYER) if s.f == floor_ else FloorBuilder.layerBit(s.f)
 			if s.f == lionFloor: m |= Lion.LIGHT_LAYER   # the lion is lit by the lamps of its own floor
+			if s.f == C.GROUND: m |= FloorBuilder.CITY_BIT   # the street lamps light the street wherever you are
 			if l.light_cull_mask != m: l.light_cull_mask = m
 			fade[li] = minf(1.0, fade[li] + dt * 3)
 			intensity[li] = s.intensity * (POWER_BOOST if s.get("power", false) else 1.0) * (s.flick if _truthy(s.get("flicker", false)) else 1.0) * fade[li] if _isOn(s, powerFloors) else 0.0

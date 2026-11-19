@@ -1,7 +1,7 @@
 extends RefCounted
 ## Windowed, muted (~1 min): screenshots for BUGS.md B24 (neon signs at 0 and 25 s), B25 (the
 ## street, the district corners, the south edge) and B26 (the street with the ground-floor lights on).
-##   godot --audio-driver Dummy --path godot res://tests/runner.tscn -- res://tests/audit_shots.gd <out dir>
+##   godot --audio-driver Dummy --path godot res://tests/runner.tscn -- res://tests/tools/audit_shots.gd <out dir>
 var main
 func shot(root: Node, out: String, name: String, f: int, x: float, z: float, lx: float, ly: float, lz: float, wait := 40) -> void:
 	main.player.reset({"f": f, "x": x, "z": z, "yaw": atan2(-(lx - x), -(lz - z))}); main.player.flashlight = true

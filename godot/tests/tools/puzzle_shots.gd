@@ -1,6 +1,6 @@
 extends RefCounted
 ## Screenshots of the escape puzzles: the props and clues in the world, then every puzzle panel.
-## godot --audio-driver Dummy --path godot res://tests/runner.tscn -- res://tests/puzzle_shots.gd <out dir>
+## godot --audio-driver Dummy --path godot res://tests/runner.tscn -- res://tests/tools/puzzle_shots.gd <out dir>
 var main
 func run(root: Node, args: Array):
 	var out: String = args[0]

@@ -1,7 +1,7 @@
 extends RefCounted
 ## Windowed (needs a GPU): VRAM after every texture is drawn, then draw calls, objects, triangles
 ## and GPU time at a few places, with a screenshot of each.
-##   godot --path godot res://tests/runner.tscn -- res://tests/perf_shots.gd <out dir>
+##   godot --path godot res://tests/runner.tscn -- res://tests/tools/perf_shots.gd <out dir>
 var main
 
 func run(root: Node, args: Array):

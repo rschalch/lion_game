@@ -4,7 +4,6 @@ extends RefCounted
 ## shared neon atlas page), B28 (old sounds play into the next run), B30 (a save made in the
 ## elevator shuts you in), plus two things that were fine and should stay fine: every open store
 ## is reachable for the lion, and a hunted player in the open gets caught.
-## These FAIL until the bugs are fixed, so the suite is not in the Makefile's default TESTS yet.
 ##   make test-bugs2
 var main
 var fails := 0

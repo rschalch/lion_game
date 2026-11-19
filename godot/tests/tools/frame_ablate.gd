@@ -1,7 +1,7 @@
 extends RefCounted
 ## Windowed, muted (~1 min): frame time with one thing switched off at a time (HUD, game update,
 ## render scale, MSAA, glow, SSAO, shadows, lights, everything) to see what a frame is spent on.
-##   godot --audio-driver Dummy --path godot res://tests/runner.tscn -- res://tests/frame_ablate.gd
+##   godot --audio-driver Dummy --path godot res://tests/runner.tscn -- res://tests/tools/frame_ablate.gd
 var main
 var vp: RID
 func _ms(root: Node, secs := 1.2) -> float:

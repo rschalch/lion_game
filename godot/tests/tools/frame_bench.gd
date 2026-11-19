@@ -2,7 +2,7 @@ extends RefCounted
 ## Windowed, muted (~1 min): real frame time with v-sync off at seven places, dark and lit, the
 ## three cameras and the three quality levels, plus a run down the Level 2 wings counting hitches.
 ## On this Mac the frame time is capped near 10 ms even for an empty frame (see frame_ablate.gd).
-##   godot --audio-driver Dummy --path godot res://tests/runner.tscn -- res://tests/frame_bench.gd <out dir>
+##   godot --audio-driver Dummy --path godot res://tests/runner.tscn -- res://tests/tools/frame_bench.gd <out dir>
 ## Windowed, muted: real frame time (v-sync off) at a few places, dark and lit, three camera modes.
 var main
 func _ms(root: Node, secs := 1.5) -> Array:

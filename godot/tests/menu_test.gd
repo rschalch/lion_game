@@ -1,7 +1,7 @@
 extends RefCounted
 ## Windowed, muted: the menus are vertical selectors driven by the arrow keys. Walks the title menu,
 ## opens Controls and Settings with Enter, changes a setting with Right and puts it back, goes back
-## with Esc; screenshots of each screen. Your settings file is restored at the end.
+## with Esc; screenshots of each screen. Uses a settings file of its own (your settings.cfg is never touched).
 ##   godot --audio-driver Dummy --path godot res://tests/runner.tscn -- res://tests/menu_test.gd <out dir>
 var fails := 0
 func check(ok: bool, what: String) -> void:
@@ -17,8 +17,8 @@ func key(root: Node, k: Key) -> void:
 
 func run(root: Node, args: Array):
 	var out: String = args[0] if args.size() else OS.get_temp_dir()
-	var had := FileAccess.file_exists(Settings.PATH)
-	var saved := FileAccess.get_file_as_string(Settings.PATH) if had else ""
+	Settings.PATH = "user://settings_menu_test.cfg"
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(Settings.PATH))
 	var main = load("res://scenes/main.tscn").instantiate()
 	root.add_child(main)
 	for i in 5: await root.get_tree().process_frame
@@ -32,7 +32,10 @@ func run(root: Node, args: Array):
 	await key(root, KEY_DOWN)
 	var s1: int = M.sel
 	check(M.items[s1].visible and M.items[s1] != hud.el.startBtn, "Down moves the selection (skipping hidden items)")
-	check(hud._tickPlayer != null, "a move plays the menu tick (60 ms: already over by now)")
+	# the recorded "hover" sound (assets/audio/ui), or the synthesized tick when that file is missing
+	var hover = hud._uiStreams.get("hover")
+	var played: bool = hud._tickPlayer != null if hover == null else hud._uiPlayers.any(func(q): return q.stream == hover)
+	check(played, "a move plays the menu hover sound")
 	await key(root, KEY_UP)
 	check(M.items[M.sel] == hud.el.startBtn, "Up moves it back")
 	await key(root, KEY_UP)
@@ -63,8 +66,6 @@ func run(root: Node, args: Array):
 	await root.get_tree().process_frame
 	check(hud._menus.pause.items[hud._menus.pause.sel] == hud.el.resumeBtn, "pause menu starts on Resume")
 	await load("res://tests/shot.gd").save(root, out + "/menu_pause.png")
-	if had:
-		var f := FileAccess.open(Settings.PATH, FileAccess.WRITE); f.store_string(saved); f.close()
-	else: DirAccess.remove_absolute(ProjectSettings.globalize_path(Settings.PATH))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(Settings.PATH))
 	print("MENU TEST ", "OK" if fails == 0 else "%d FAILURES" % fails)
 	return 0 if fails == 0 else 1

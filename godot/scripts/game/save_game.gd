@@ -43,6 +43,9 @@ static func canSave(main) -> String:
 	if G.step >= main.ST_SURVIVE: return "Not now. The helicopter is coming."
 	if p.scripted or p.ramp != null or p.air: return "Not while you're climbing or on the move."
 	if main.elev.state == "moving": return "Not while the elevator is moving."
+	# a line or a sound still to come (main.later) is a closure and can't be saved: it would never
+	# happen after the load (B57). A footstep or a clank (under SAVE_WAIT s) is not worth waiting for.
+	if main.pendingStory(): return "Not yet. Give it a few seconds."
 	var ln = main.lion
 	if ln.cage != null and ln.cage.get("out", false): return "Not now. It's breaking out."   # B44
 	if ln.cage == null:
@@ -80,7 +83,7 @@ static func snapshot(main) -> Dictionary:
 		"label": "%s · %d of 10 puzzles · %d min in" % [floorName, Pz.count(), int(main.G.time / 60)],
 		"savedAt": Time.get_datetime_string_from_system(false, true),
 		"G": main.G.duplicate(true),
-		"player": {"f": p.floor, "x": p.pos.x, "z": p.pos.z, "yaw": p.yaw, "pitch": p.pitch, "crouching": p.crouching,
+		"player": {"f": p.floor, "x": p.pos.x, "z": p.pos.z, "lift": p.lift, "yaw": p.yaw, "pitch": p.pitch, "crouching": p.crouching,
 			"stamina": p.stamina, "flashlight": p.flashlight, "hasTorch": p.hasTorch, "hasNvg": p.hasNvg, "nvg": p.nvg, "battery": p.battery, "cans": p.cans, "fuses": p.fuses, "meat": p.meat, "hunger": p.hunger},
 		"lion": lion,
 		"puzzles": {"solved": Pz.solved.duplicate(), "data": Pz.data.duplicate(true), "notesFound": Pz.notesFound.duplicate(),

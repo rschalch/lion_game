@@ -1,6 +1,6 @@
 extends RefCounted
 ## Windowed: poses of the lion_v2 model, one PNG each: <out dir>/v2_<name>.png
-## godot --path . res://tests/runner.tscn -- res://tests/lion_v2_shot.gd <out dir> [name,name]
+## godot --path . res://tests/runner.tscn -- res://tests/tools/lion_v2_shot.gd <out dir> [name,name]
 func run(root, args):
 	var out: String = args[0] if args.size() else "/tmp"
 	var only: Array = Array(args[1].split(",")) if args.size() > 1 else []

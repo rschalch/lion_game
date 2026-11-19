@@ -58,7 +58,6 @@ static func neonMat(color) -> StandardMaterial3D:
 		neonCache[key] = Mat.basic({"color": Color(c.r * 1.6, c.g * 1.6, c.b * 1.6), "toneMapped": false})
 	return neonCache[key]
 
-const NEON_ICON_BY_FLOOR := [["cup", "cone", "glass", "fork"], ["heart", "diamond", "star"], ["bolt", "note", "eye"], ["star", "heart"], ["diamond", "eye", "heart"], ["bolt", "star"], ["fork", "cup", "glass", "cone", "note"]]
 const _ICON_RULES_SRC := [
 	["cup", "CAF|COFFEE|TEA|BREW|BEAN|ROAST|MATCHA|PRESSA"], ["cone", "ICE|GELATO|SWEET|CANDY|CHOCO|DONUT|CREPE|WAFFLE|PANCAKE|CHURRO|FROZEN|MILKSHAKE|SMOOTHIE|JUICE|BUBBLE"],
 	["glass", "BAR$|BAR |WINE|COCKTAIL|PUB|CELLAR|TAPAS"], ["fork", "GRILL|BURGER|PIZZA|NOODLE|SUSHI|TACO|WOK|KEBAB|RAMEN|PHO|CURRY|STEAK|BBQ|DELI|KITCHEN|DUMPLING|FALAFEL|GYRO|CHICKEN|POKE|HOT DOG|SALAD|SOUP|BAKERY|CRUST|BAGEL"],
@@ -73,8 +72,6 @@ static func _rules() -> Array:
 			var re := RegEx.new(); re.compile(r[1])
 			_iconRules.append([r[0], re])
 	return _iconRules
-static var ICON_RULES: Array:
-	get: return _rules()
 
 static func iconFor(text: String, rng):
 	for r in _rules():

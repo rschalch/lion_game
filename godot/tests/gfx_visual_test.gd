@@ -175,7 +175,7 @@ func scene(out: String, fps: bool):
 		var eye := player.eye()
 		flashDir = flashDir.lerp(player.lookDir(), minf(1.0, dt * 14)).normalized()
 		var fp := Vector3(eye.x + cos(player.yaw) * 0.18, eye.y - 0.16, eye.z - sin(player.yaw) * 0.18)
-		gfx.updateAmbient(dt, 0.6, false, Mat.col(0x02040a), 0.017, player.pos, 2)
+		gfx.updateAmbient(dt, 0.6, false, Mat.col(0x02040a), 0.017, player.pos)
 		gfx.setFlashlight(fp, flashDir, 1.0)
 		beam.update(fp, flashDir, 1.0, cam.position, t, gfx.fogDensity())
 	for i in 40:

@@ -1,7 +1,7 @@
 extends RefCounted
 ## Windowed: where you wake (the top-floor cinema, screen off), the cage seen down the West wing,
 ## and the cage from a gallery above the atrium.
-## godot --audio-driver Dummy --path godot res://tests/runner.tscn -- res://tests/start_shot.gd <out dir>
+## godot --audio-driver Dummy --path godot res://tests/runner.tscn -- res://tests/tools/start_shot.gd <out dir>
 var main
 func _shot(root: Node, out: String, name: String, frames := 60) -> void:
 	for i in frames: await root.get_tree().process_frame

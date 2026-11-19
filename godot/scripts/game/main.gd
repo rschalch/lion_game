@@ -4,8 +4,9 @@ extends Node3D
 ## markup (<b>, <i>, <kbd>, <small>); the Hud converts it.
 
 var world: Dictionary
-var runId := 0
-var _heldSubs: Array = []   # radio lines cut off by a death, said again after the respawn   # bumped by every restart or load: late callbacks check it (B37)
+var runId := 0               # bumped by every restart or load: late callbacks check it (B37)
+var _heldSubs: Array = []   # radio lines cut off by a death, said again after the respawn
+var _modeBeforeDeath := ""  # the camera view you had when it got you: put back on the respawn
 var navs: Array = []
 var floorColliders: Array = []
 var gfx: Gfx
@@ -48,6 +49,7 @@ const G0 := {
 var G: Dictionary = G0.duplicate(true)   # the run's state (G0: how every run starts)
 var pickups: Array = []
 var _remainsNodes: Array = []            # blood pools left where it fed (freed on restart)
+var _landedCans: Array = []              # thrown cans lying where they fell (freed on restart, B50)
 var _remainsData: Array = []             # ...and where they are, for a save
 var _hatchLid0 := 0.0                    # the hatch lid's closed angle
 var _foodLeft: Array = []                # each food spot's scraps at closing time
@@ -58,7 +60,6 @@ var _doorHash := SpatialHash.new(16.0)    # world.doors, by the reach of the "fo
 var _pickupHash := SpatialHash.new(8.0)   # pickups, by the reach of "take it"
 var _pickupsOn := {}                      # f -> pickups on that floor (the spin)
 var _raising: Array = []                  # shutters still rolling up
-var _flickerNeon: Array = []              # world.neonMats that flicker
 var projectiles: Array = []
 var rings: Array = []
 var _ringMesh: Mesh = null
@@ -127,7 +128,6 @@ func _ready() -> void:
 	for z in world.litZones: _zoneHash.insert(z, z.f, z.x, z.z, z.r)
 	for d in world.doors: _doorHash.insert(d, d.f, d.x, d.z, d.width / 2 + 1.9)
 	for d in world.lockDoors: _lockHash.insert(d, d.f, d.x, d.z, d.width / 2 + 2.0)
-	_flickerNeon = world.neonMats.filter(func(n): return n.get("flicker", false))
 	Geo._cache.clear()   # P15: ~18,000 primitives (14.5 MB) only the build looks up
 
 	# ---------------------------------------------------------------- lights
@@ -234,7 +234,12 @@ func _exit_tree() -> void:
 ## drops the ones still pending (lines and sounds meant for the life that just ended).
 var _timers: Array = []
 func later(sec: float, fn: Callable) -> void:
-	_timers.append({"t": sec, "fn": fn})
+	_timers.append({"t": sec, "sec": sec, "fn": fn})
+
+## Something queued with later() that a save would lose: more than an echoing footstep or clank.
+const SAVE_WAIT := 0.6
+func pendingStory() -> bool:
+	return _timers.any(func(tm): return tm.sec > SAVE_WAIT)
 
 func _tickTimers(dt: float) -> void:
 	if _timers.is_empty(): return
@@ -564,27 +569,24 @@ func _throwDist(maxD: float, dir: Vector3, hl: float) -> float:
 func throwMeat() -> void:
 	if not player.meat: hud.toast("No meat. Butchers, grills and food court kitchens have some."); return
 	player.meat -= 1
-	var dir := player.lookDir()
-	var hl := Vector2(dir.x, dir.z).length()
-	if hl == 0: hl = 1
-	var dist := _throwDist(clampf(9 + dir.y * 8, 3, 14), dir, hl)
-	var eye := player.eye()
-	var end := Vector3(player.pos.x + (dir.x / hl) * dist, player.floor * C.H + 0.02, player.pos.z + (dir.z / hl) * dist)
-	var mesh := meatMesh(); mesh.position = eye; add_child(mesh)
-	projectiles.append({"mesh": mesh, "start": eye, "end": end, "t": 0.0, "dur": 0.35 + dist * 0.05, "dist": dist, "f": player.floor, "meat": true})
+	_throw(meatMesh(), true, 9, 8, 3, 14, 0.02, 0.35, 0.05)
 
 func throwCan() -> void:
 	if player.cans <= 0: hud.toast("No cans left. Look in the open stores."); return
 	player.cans -= 1
+	_throw(Geo.mesh_node(Geo.cylinder(0.035, 0.035, 0.12, 8), Mat.std({"color": 0xaa2222, "metalness": 0.7, "roughness": 0.4})), false, 11, 10, 4, 18, 0.06, 0.3, 0.045)
+
+## Throw mesh where you look: reach metres, plus up for each unit you look upward (clamped to
+## minD..maxD, cut short by a wall, _throwDist), landing y above your floor; the flight takes dur0 + dist * durK s.
+func _throw(mesh: Node3D, meat: bool, reach: float, up: float, minD: float, maxD: float, y: float, dur0: float, durK: float) -> void:
 	var dir := player.lookDir()
 	var hl := Vector2(dir.x, dir.z).length()
 	if hl == 0: hl = 1
-	var dist := _throwDist(clampf(11 + dir.y * 10, 4, 18), dir, hl)
+	var dist := _throwDist(clampf(reach + dir.y * up, minD, maxD), dir, hl)
 	var eye := player.eye()
-	var end := Vector3(player.pos.x + (dir.x / hl) * dist, player.floor * C.H + 0.06, player.pos.z + (dir.z / hl) * dist)
-	var mesh := Geo.mesh_node(Geo.cylinder(0.035, 0.035, 0.12, 8), Mat.std({"color": 0xaa2222, "metalness": 0.7, "roughness": 0.4}))
+	var end := Vector3(player.pos.x + (dir.x / hl) * dist, player.floor * C.H + y, player.pos.z + (dir.z / hl) * dist)
 	mesh.position = eye; add_child(mesh)
-	projectiles.append({"mesh": mesh, "start": eye, "end": end, "t": 0.0, "dur": 0.3 + dist * 0.045, "dist": dist, "f": player.floor, "meat": false})
+	projectiles.append({"mesh": mesh, "start": eye, "end": end, "t": 0.0, "dur": dur0 + dist * durK, "dist": dist, "f": player.floor, "meat": meat})
 
 func updateProjectiles(dt: float) -> void:
 	for i in range(projectiles.size() - 1, -1, -1):
@@ -606,6 +608,7 @@ func updateProjectiles(dt: float) -> void:
 			m.rotation = Vector3(PI / 2, U.rand(0, 6), 0)
 			audio.canThrow({"x": p.end.x, "y": p.end.y + 0.2, "z": p.end.z})
 			emitNoise(p.f, p.end.x, p.end.z, 26)
+			_landedCans.append(m)
 			projectiles.remove_at(i)
 
 # ------------------------------------------------------------------ helicopter (finale)
@@ -942,10 +945,23 @@ func onArrive(f: int) -> void:
 		G.checkpoint = {"f": C.TOP, "x": C.LADDER.x, "z": C.LADDER.spotZ + 1, "yaw": PI}
 		hud.say([["you", "Fresh air. City lights everywhere… and no one can hear me."], ["you", "The helipad is at the east end. Lights, beacon, flare."]])
 
+# ---- the building's state on show: one place that turns world.hatchOpen, G.inserted and
+# world.litFloors into lamps, lids and fixtures (the puzzles, a restart and a load all use it)
+func _showHatch() -> void:
+	_setLamp(world.hatch.lampMat, 0x22ff66 if world.hatchOpen else 0xff2a1a)
+	world.hatch.lid.rotation.x = -1.9 if world.hatchOpen else _hatchLid0
+func _showBreakers() -> void:
+	for i in world.breakerLamps.size(): _setLamp(world.breakerLamps[i], 0x22ff66 if i < G.inserted else 0xff2a1a)
+func _showFixtures(f: int) -> void:
+	if f < world.M.fixtures.size(): world.M.fixtures[f].emission_energy_multiplier = 0.8 if world.litFloors[f] else 0.0
+func _showWorldState() -> void:
+	_showHatch(); _showBreakers()
+	for f in world.litFloors.size(): _showFixtures(f)
+
 func installFuses() -> void:
 	G.inserted += player.fuses; player.fuses = 0
 	audio.clank({"x": C.OPS.breaker.x, "y": 2 * C.H + 1.5, "z": C.OPS.breaker.z}, 0.6)
-	for i in world.breakerLamps.size(): _setLamp(world.breakerLamps[i], 0x22ff66 if i < G.inserted else 0xff2a1a)
+	_showBreakers()
 	if G.inserted >= 3:
 		refreshStep()
 		hud.say([["you", "All three in. Still dark."], ["you", "The breakers have tripped all over the board. I have to reset them."]])
@@ -993,11 +1009,10 @@ func consoleAction(act: String) -> void:
 	elif act.begins_with("light"):
 		var f := int(act.substr(5))
 		world.litFloors[f] = not world.litFloors[f]
-		world.M.fixtures[f].emission_energy_multiplier = 0.8 if world.litFloors[f] else 0.0
+		_showFixtures(f)
 		if world.litFloors[f]:
 			audio.clank({"x": 0.0, "y": f * C.H + 5, "z": 0.0}, 0.4); lion.lightsOn(f, world.litFloors)
 	elif act == "elev": G.elevatorOn = not G.elevatorOn
-	elif act == "hatch": pass   # local control only: the lock by the ladder (puzzles.gd)
 	elif act == "radio":
 		if not puzzles.solved.radio: puzzles.openPuzzle("radio"); return
 	hud.renderConsole(consoleState())
@@ -1052,7 +1067,7 @@ func puzzleSolved(id: String) -> void:
 			emitNoise(C.TOP, puzzles.PUMP.x, puzzles.PUMP.z, 14)
 			hud.say([["you", "The pump's running. Pressure's up."], ["you", "Now the lock."] if not puzzles.solved.hatch else ["you", "Up the ladder."]])
 		"hatch":
-			world.hatchOpen = true; _setLamp(world.hatch.lampMat, 0x22ff66); world.hatch.lid.rotation.x = -1.9
+			world.hatchOpen = true; _showHatch()
 			audio.clank({"x": C.LADDER.x, "y": C.ROOF * C.H, "z": C.LADDER.z}, 0.7)
 			emitNoise(C.TOP, C.LADDER.x, C.LADDER.spotZ, 18)
 			hud.say([["you", "Hydraulics hiss. The hatch swings open."], ["you", "The roof. Go."]])
@@ -1178,7 +1193,9 @@ func startDeath() -> void:
 	# no calm voice under the death theme (B35); radio lines still to come are kept for the respawn
 	_heldSubs = hud.subQueue.filter(func(l): return l[0] == "radio")
 	hud.clearSubs()
-	if rig.mode != "first": rig.setMode("first")
+	player.nvg = false   # the goggles off: no green tube view behind the end screen (B54)
+	_modeBeforeDeath = rig.mode
+	if rig.mode != "first": rig.setMode("first"); hud.mode(rig.mode)
 	audio.lionOccl = 0; audio.roar({"x": lion.pos.x, "y": lion.pos.y + 1.3, "z": lion.pos.z}, 1.5, false, AudioEngine.MOOD_RAGE)
 	music.stinger(); hud.flash(); rig.addShake(1.2)
 
@@ -1198,6 +1215,8 @@ func respawn() -> void:
 	else: lion.reset(far)
 	if G.step >= ST_SURVIVE: later(8.0, func(): if G.step >= ST_SURVIVE: lion.forceHunt(player))
 	hud.showEl("end", false); hud.showEl("hud", true)
+	if _modeBeforeDeath != "" and _modeBeforeDeath != rig.mode: rig.setMode(_modeBeforeDeath); hud.mode(rig.mode)
+	_modeBeforeDeath = ""
 	music.stopTheme()
 	G.phase = "playing"
 	input.lock()
@@ -1212,7 +1231,7 @@ func restartGame() -> void:
 	_resetRun()
 	# the screens
 	rig.setMode("first"); rig.shake = 0.0; hud.mode(rig.mode)
-	hud.clearSubs(); hud.timer(""); hud.showMap = false; hud.mapMode = "mini"
+	hud.clearSubs(); hud.timer(""); hud.showMap = false; hud.mapMode = "mini"; hud.resetObjective()
 	for id in ["end", "pause", "hud"]: hud.showEl(id, false)
 	hud.showEl("intro", true)
 	hud.refreshSaveButtons()
@@ -1225,7 +1244,7 @@ func restartGame() -> void:
 ## Everything play changes, back to closing time (restartGame, and loadGame before it applies
 ## the save). place: roll new pickups (a load puts back the saved ones instead).
 func _resetRun(place := true) -> void:
-	runId += 1; _heldSubs = []
+	runId += 1; _heldSubs = []; _modeBeforeDeath = ""
 	_timers.clear()
 	closeConsole(false)
 	audio.stopAll()   # nothing of the last run carries on into the next (B28)
@@ -1249,19 +1268,14 @@ func _resetRun(place := true) -> void:
 	if c.col.get("off", false): navDirty[c.f] = true
 	c.door.visible = true; c.debris.visible = false; c.col.off = false
 	if puzzles.solved.door: navDirty[C.OPS.f] = true
-	for f in world.litFloors.size():
-		world.litFloors[f] = false
-		if f < world.M.fixtures.size(): world.M.fixtures[f].emission_energy_multiplier = 0.0
+	for f in world.litFloors.size(): world.litFloors[f] = false
 	for ft in world.fountains:
 		ft.on = false; ft.jets.visible = false
 		if ft.get("sound"): ft.sound.stop(); ft.sound = null
-	world.hatchOpen = false; world.hatch.lid.rotation.x = _hatchLid0; _setLamp(world.hatch.lampMat, 0xff2a1a)
-	for m in world.breakerLamps: _setLamp(m, 0xff2a1a)
+	world.hatchOpen = false
+	_showWorldState()   # (G is back to G0 above: no fuses in)
 	_setLamp(world.helipadLamps, 0x113311)
 	for i in world.foodSpots.size(): world.foodSpots[i].left = _foodLeft[i]
-	for n in _flickerNeon:
-		if n.has("base"): Mat.set_brightness(n.mat, n.base, _neonK)
-		n.off = 0.0
 	puzzles.reset()
 	for f in navDirty: rebuildNav(f)
 	# what the last run left lying around
@@ -1272,6 +1286,8 @@ func _resetRun(place := true) -> void:
 		if is_instance_valid(m.get("mesh")): m.mesh.queue_free()
 	for p in projectiles: p.mesh.queue_free()
 	projectiles.clear()
+	for m in _landedCans: if is_instance_valid(m): m.queue_free()
+	_landedCans.clear()
 	for r in rings: r.m.queue_free()
 	rings.clear()
 	for g in _remainsNodes: if is_instance_valid(g): g.queue_free()
@@ -1327,6 +1343,8 @@ func _applySave(d: Dictionary) -> void:
 	# you
 	var ps: Dictionary = d.player
 	player.reset({"f": ps.f, "x": ps.x, "z": ps.z, "yaw": ps.yaw})
+	# standing on something (a shelf, a counter): back on top of it, not inside it (B53)
+	player.lift = ps.get("lift", 0.0); player.pos.y = ps.f * C.H + player.lift
 	player.pitch = ps.pitch; player.stamina = ps.stamina
 	player.hasTorch = ps.hasTorch
 	player.flashlight = ps.flashlight and player.hasTorch; player.battery = ps.battery
@@ -1344,9 +1362,7 @@ func _applySave(d: Dictionary) -> void:
 	puzzles.seen = pz.seen; puzzles.hintLevel = pz.hintLevel; puzzles.padLightsOn = pz.padLightsOn
 	puzzles.refreshProps()
 	if puzzles.solved.door: navDirty[C.OPS.f] = true
-	if puzzles.solved.hatch:
-		world.hatchOpen = true; _setLamp(world.hatch.lampMat, 0x22ff66); world.hatch.lid.rotation.x = -1.9
-	for i in world.breakerLamps.size(): _setLamp(world.breakerLamps[i], 0x22ff66 if i < G.inserted else 0xff2a1a)
+	world.hatchOpen = puzzles.solved.hatch
 	# the building
 	for i in d.get("lockedDoors", []):
 		if i < world.lockDoors.size():
@@ -1358,9 +1374,8 @@ func _applySave(d: Dictionary) -> void:
 		if dr.type == "glass": dr.hidden = true   # a smashed shop window
 		else: dr.raise = 1.0; dr.lift = 2.4
 		world.applyDoor.call(dr); navDirty[dr.f] = true
-	for f in mini(world.litFloors.size(), d.litFloors.size()):
-		world.litFloors[f] = d.litFloors[f]
-		if f < world.M.fixtures.size(): world.M.fixtures[f].emission_energy_multiplier = 0.8 if world.litFloors[f] else 0.0
+	for f in mini(world.litFloors.size(), d.litFloors.size()): world.litFloors[f] = d.litFloors[f]
+	_showWorldState()
 	for i in mini(world.foodSpots.size(), d.foodLeft.size()): world.foodSpots[i].left = d.foodLeft[i]
 	elev = {"floor": d.elevFloor, "door": 0.0, "state": "idle", "target": d.elevFloor, "t": 0.0, "openT": 0.0}
 	if playerInCar(): elev.door = 1.0; elev.state = "open"; elev.openT = 7.0   # saved in the car: not shut in (B30)
@@ -1389,6 +1404,7 @@ func _applySave(d: Dictionary) -> void:
 
 func win() -> void:
 	G.phase = "won"; G.wonT = 0.0
+	player.nvg = false   # B54
 	music.theme("win")
 	hud.say([["radio", "We've got you. Hold on!", 3]])
 
@@ -1484,24 +1500,18 @@ func updateDecor(dt: float) -> void:
 				b.mat.set_shader_parameter("color", c)
 			else: b.mat.albedo_color.a = a
 		else: _setLamp(b.mat, b.on if on else b.off)
-	for n in _flickerNeon:
-		if absi(n.f - player.floor) > 2: continue   # floors that aren't drawn
-		if not n.has("base"): n.base = _neonBase.get(n.mat, Mat.get_color(n.mat))
-		if n.get("off", 0.0) > 0:
-			n.off -= dt
-			if n.off <= 0: Mat.set_brightness(n.mat, n.base, _neonK)
-			continue
-		# (no random dropouts any more: neon that blinks off reads as a broken render)
 
 # ------------------------------------------------------------------ main loop
 func _process(delta: float) -> void:
 	var dt := minf(0.05, delta)
-	_fpsAcc += dt; _fpsN += 1
+	# the frame counter and the automatic quality drop see the real frame time, not the clamped
+	# step (B56: the overlay never showed under 20 fps)
+	_fpsAcc += delta; _fpsN += 1
 	if _fpsAcc > 0.5: fps = roundi(_fpsN / _fpsAcc); _fpsAcc = 0; _fpsN = 0
 	var active: bool = G.phase in ["playing", "console", "dying", "won"]
 	if active:
 		update(dt)
-		if G.phase == "playing": quality.tick(dt)
+		if G.phase == "playing": quality.tick(delta)
 	elif G.phase == "intro":
 		rig.update(player, dt); updateLights(dt)
 	hud.tick(0.0 if G.phase == "paused" else dt)
@@ -1665,7 +1675,7 @@ func update(dt: float) -> void:
 	hud.objective(objectiveText())
 	hud.bars(player.stamina, player.battery if (player.hasTorch or player.hasNvg) else 0.0, player.hunger)   # no flashlight yet: an empty bar
 	hud.inventory(player, G.inserted, puzzles.count())
-	hud.floor(player.floor)
+	hud.showFloor(player.floor)
 	hud.drawMap(player, markers(), {"f": lion.floor, "x": lion.pos.x, "z": lion.pos.z} if G.lionTrackT > 0 else null)
 	hud.debug(("fps %d\nlion %s f%d aware %.2f aggr %.2f hunger %.2f\ndist %.1f vis %.2f\nplayer f%d (%.1f, %.1f)" % [fps, lion.state, lion.floor, lion.awareness, lion.aggression, lion.hunger, lion.dist, lion.vis, player.floor, player.pos.x, player.pos.z]) if G.debug else "")
 
@@ -1750,9 +1760,9 @@ func updateLights(dt: float) -> void:
 	var hemiT := 0.68 if out else (0.55 if roof else (0.6 if (lit or G.power) else BLACKOUT_AMBIENT))
 	var fogD := 0.012 if rig.mode == "top" else (0.0105 if roof else (0.012 if out else (LIT_FOG if lit else 0.017)))
 	var fogC := Mat.col(0x0d0b0c if (roof or out) else (LIT_FOG_COLOR if lit else 0x02040a))
-	gfx.updateAmbient(dt, hemiT, roof or out, fogC, fogD, player.pos, pf)
+	gfx.updateAmbient(dt, hemiT, roof or out, fogC, fogD, player.pos)
 	updateWeather(dt, roof or out)
-	gfx.setNightVision(player.nvg and G.phase != "dead", weather.flash, dt)
+	gfx.setNightVision(player.nvg, weather.flash, dt)
 	if flare.visible: flareLight.light_energy = Gfx.lightEnergy(30 + randf() * 15)
 
 ## The power cut. Until the generators are back on, what still burns inside (the few lit stores,
@@ -1775,7 +1785,6 @@ func applyBlackout() -> void:
 		if not (m is StandardMaterial3D): continue
 		if not _neonBase.has(m): _neonBase[m] = Mat.get_color(m)
 		Mat.set_brightness(m, _neonBase[m], k)
-	for n in _flickerNeon: n.base = _neonBase.get(n.mat, n.get("base", Color.WHITE)); n.off = 0.0
 	pool.refreshSigns()
 
 ## The storm (weather.gd): lightning through the skylights and windows, rain and thunder.
@@ -1783,7 +1792,7 @@ var weather := Weather.new()
 var rain: Rain
 var bolt: Lightning
 func updateWeather(dt: float, outside: bool) -> void:
-	if G.phase != "paused": weather.update(dt, func(close: bool, k: float): audio.thunder(close, not outside, k))
+	weather.update(dt, func(close: bool, k: float): audio.thunder(close, not outside, k))
 	var k: float = weather.flash
 	gfx.setLightning(k, outside)
 	rain.update(player.floor > 0 and rig.mode != "top", outside, camera.global_position, player.pos, k)

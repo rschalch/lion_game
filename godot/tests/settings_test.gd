@@ -2,7 +2,8 @@ extends RefCounted
 ## Settings screen: open it from the intro, change the resolution and graphics, screenshot.
 func run(root: Node, args: Array):
 	var out: String = args[0] if args.size() else OS.get_temp_dir()
-	var had := FileAccess.file_exists(Settings.PATH)
+	Settings.PATH = "user://settings_test.cfg"   # never the player's own settings file
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(Settings.PATH))
 	var main = load("res://scenes/main.tscn").instantiate()
 	root.add_child(main)
 	for i in 5: await root.get_tree().process_frame
@@ -21,4 +22,4 @@ func run(root: Node, args: Array):
 	print("auto -> scale ", root.get_viewport().scaling_3d_scale, " level ", main.quality.level, " auto ", main.quality.auto)
 	main.hud.closeSettings()
 	print("intro visible ", main.hud.el.intro.visible)
-	if not had: DirAccess.remove_absolute(ProjectSettings.globalize_path(Settings.PATH))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(Settings.PATH))

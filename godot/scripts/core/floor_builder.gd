@@ -117,10 +117,12 @@ func applyLayer(bit: int = -1) -> void:
 	if bit < 0: bit = layerBit(f)
 	for g in [group, ceilGroup]: _setLayers(g, bit)
 
-## Render layer of the city outside (layer 20): not layer 1, which gets the lit-floor fill while
-## you stand on a lit floor; that fill lit every street (B26). The street's own pool lights (mask
-## 0xFFFFF on your floor) still reach it.
-const CITY_BIT := 1 << 19
+## Render layer of the city outside (layer 19): not layer 1, which gets the lit-floor fill while
+## you stand on a lit floor; that fill lit every street (B26). Not layer 20 either: that is the
+## lion's (Lion.LIGHT_LAYER), whose rules follow the lion's floor (B46). Floors use layers 2-10.
+## The street's pool lights reach it: every lamp on your floor (LightPool, 0xFFFFF less the lion's
+## layer) and the ground floor's lamps from any floor.
+const CITY_BIT := 1 << 18
 
 ## r cut on the CHUNK grid. A ground plane in one piece is one batch, and its visibility range is
 ## measured from its centre, hundreds of metres away from its far corners: the ground vanished

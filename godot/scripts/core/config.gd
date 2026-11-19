@@ -156,7 +156,6 @@ func areaName(x: float, z: float, f: int = GROUND) -> String:
 ## LAYOUT[f][key] = store-front code string (index 0 is null: B1 has no stores).
 var LAYOUT: Array = []
 
-const FLOOR_THEME := ["Market & Café", "Fashion", "Tech & Services", "Home & Toys", "Beauty & Wellness", "Sports & Outdoors", "Food Court & Cinema"]
 var LEVEL_STYLE := [
 	{"floor": [168, 150, 128], "wall": 0x8c8278, "fix": 0xffe2b8, "decor": "market"},
 	{"floor": [214, 210, 206], "wall": 0x9a96a0, "fix": 0xfff4f0, "decor": "fashion"},

@@ -1,7 +1,7 @@
 extends RefCounted
 ## Windowed: the same dark views with and without the night-vision goggles, the goggles on the torch
 ## shop's display case, and a lightning strike seen through them.
-## godot --audio-driver Dummy --path godot res://tests/runner.tscn -- res://tests/nvg_shot.gd <out dir>
+## godot --audio-driver Dummy --path godot res://tests/runner.tscn -- res://tests/tools/nvg_shot.gd <out dir>
 var main
 func run(root: Node, args: Array):
 	var out: String = args[0]

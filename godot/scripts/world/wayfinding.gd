@@ -8,7 +8,6 @@ extends RefCounted
 
 const WING_NAME := {"E": "EAST", "W": "WEST", "N": "NORTH", "S": "SOUTH"}
 const WING_BY_ROT := ["E", "S", "W", "N"]
-const CORNER_NAME := ["NORTH-EAST", "SOUTH-EAST", "SOUTH-WEST", "NORTH-WEST"]
 ## Distance along a wing from the atrium: just inside the wing mouth (centre-line decor starts at 14).
 const WING_SIGNS := [3.0]
 const Y := 4.6            # centre height (bottom edge ~3.8 m: clear of the player and the lion)

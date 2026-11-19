@@ -29,7 +29,7 @@ func run(root: Node, args: Array):
 		"mapWalks": [U.R(-C.CITY_EXT, C.CITY_EXT, C.EXT + 110, C.EXT + 117)], "mapBlocks": [U.R(-200, -100, C.EXT + 140, C.EXT + 200)]}
 	var t0 := Time.get_ticks_usec()
 	hud.buildMaps({"floors": floors, "city": city})
-	print("buildMaps: %.0f ms, %d maps, ground %dpx" % [(Time.get_ticks_usec() - t0) / 1000.0, hud.floorMaps.size(), hud.floorMaps[C.GROUND].get_width()])
+	print("buildMaps: %.0f ms, %d maps, ground %dpx" % [(Time.get_ticks_usec() - t0) / 1000.0, hud.floorMaps.size(), hud.floorMapTexture(C.GROUND).get_width()])
 	await _frames(root, 3)
 	if shots: await load("res://tests/shot.gd").save(root, out + "/hud_title.png")
 	hud.el.startBtn.emit_signal("pressed")
@@ -42,7 +42,7 @@ func run(root: Node, args: Array):
 	hud.prompt("<kbd>E</kbd> Smash the glass door <small>(loud)</small>")
 	hud.bars(0.62, 0.15)
 	hud.inventory(player, 1)
-	hud.floor(player.floor)
+	hud.showFloor(player.floor)
 	hud.mode("first")
 	hud.toast("Breaker fuse")
 	hud.timer("HELICOPTER ETA 1:24")
@@ -60,7 +60,7 @@ func run(root: Node, args: Array):
 		var a := Time.get_ticks_usec()
 		hud.tick(1.0 / 60); hud.drawMap(player, markers, lionMark)
 		hud.objective("Find the <b>breaker fuses</b> — the security office lists three spares. Then restore power at <b>Operations</b>, Level 2.")
-		hud.bars(0.62, 0.15); hud.inventory(player, 1); hud.floor(player.floor)
+		hud.bars(0.62, 0.15); hud.inventory(player, 1); hud.showFloor(player.floor)
 		us += Time.get_ticks_usec() - a
 		await root.get_tree().process_frame
 	print("hud per-frame cost: %.0f us" % [us / 20.0])

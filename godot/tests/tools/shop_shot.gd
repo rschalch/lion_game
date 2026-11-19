@@ -1,7 +1,7 @@
 extends RefCounted
 ## Windowed: the torch shop next to the cinema from several spots inside (lit by its own lamps and
 ## a flash fill so the layout reads): the display case, the shelves, the tent corner, the counter.
-## godot --audio-driver Dummy --path godot res://tests/runner.tscn -- res://tests/shop_shot.gd <out dir>
+## godot --audio-driver Dummy --path godot res://tests/runner.tscn -- res://tests/tools/shop_shot.gd <out dir>
 var main
 func run(root: Node, args: Array):
 	var out: String = args[0]

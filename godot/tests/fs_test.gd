@@ -6,7 +6,9 @@ func _fps(root: Node, secs: float) -> float:
 		await root.get_tree().process_frame; n += 1
 	return n / ((Time.get_ticks_usec() - t0) / 1e6)
 func run(root: Node, args: Array):
-	var out: String = args[0]
+	# the screenshot folder: args[0], else the Makefile's default (B51: crashed without one)
+	var out: String = args[0] if args.size() else OS.get_temp_dir().path_join("closing-time-shots")
+	DirAccess.make_dir_recursive_absolute(out)
 	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
 	for i in 30: await root.get_tree().process_frame
 	var main = load("res://scenes/main.tscn").instantiate()

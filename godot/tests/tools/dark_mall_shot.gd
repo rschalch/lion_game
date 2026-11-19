@@ -1,6 +1,6 @@
 extends RefCounted
 ## Windowed: the mall with the power out, looking along the corridors and up at the ceilings.
-## godot --audio-driver Dummy --path godot res://tests/runner.tscn -- res://tests/dark_mall_shot.gd <out dir>
+## godot --audio-driver Dummy --path godot res://tests/runner.tscn -- res://tests/tools/dark_mall_shot.gd <out dir>
 var main
 func run(root: Node, args: Array):
 	var out: String = args[0]

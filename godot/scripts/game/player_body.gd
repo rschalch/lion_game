@@ -146,7 +146,11 @@ func pose(p: Player, dt: float) -> void:
 	armK = arm if dt <= 0 else lerpf(armK, arm, minf(1.0, dt * 8))
 	if crouchK > 0.004: _crouch(crouchK)
 	if armK > 0.004: _torchArm(armK, p.pitch)
-	# the hand stays closed round the torch whether it is on or not
+	# no torch until you have found one (B52); once you have, the hand stays closed round it
+	# whether it is on or not
+	var has: bool = p.hasTorch
+	if torch != null and torch.visible != has: torch.visible = has
+	if not has: return
 	for b in fingers: sk.set_bone_pose_rotation(b, sk.get_bone_rest(b).basis.get_rotation_quaternion() * Quaternion(Vector3.RIGHT, FINGER_CURL))
 	_holdTorch()
 

@@ -2,7 +2,9 @@ extends RefCounted
 ## Screenshots of the Kenney props in the mall, car park and city.
 var main
 func run(root: Node, args: Array):
-	var out: String = args[0]
+	# the screenshot folder: args[0], else the Makefile's default (B51: crashed without one)
+	var out: String = args[0] if args.size() else OS.get_temp_dir().path_join("closing-time-shots")
+	DirAccess.make_dir_recursive_absolute(out)
 	main = load("res://scenes/main.tscn").instantiate()
 	root.add_child(main)
 	for i in 5: await root.get_tree().process_frame

@@ -155,6 +155,7 @@ func _init() -> void:
 	q.material = _dropMat
 	drops.draw_pass_1 = q
 	drops.position.y = TOP
+	drops.emitting = false   # update() starts it where it can be seen
 	add_child(drops)
 
 	splashes = GPUParticles3D.new()
@@ -228,10 +229,12 @@ static func _coverTexture() -> ImageTexture:
 ## Each frame: follow the camera (rain) and the feet (splashes, only out in it). on: false in the
 ## car park and the overhead map view.
 func update(on: bool, outside: bool, cam: Vector3, feet: Vector3, flash: float) -> void:
-	if on != visible:
-		visible = on
-		drops.emitting = on
-		if on: drops.restart()   # already falling
+	if on != visible: visible = on
+	# the 40,000 drops only where some of them can be seen (P16)
+	var dropsOn := on and _dropsSeen(cam, outside)
+	if dropsOn != drops.emitting:
+		drops.emitting = dropsOn; drops.visible = dropsOn
+		if dropsOn: drops.restart()   # already falling
 	if outside != splashes.emitting:
 		splashes.emitting = outside; splashes.visible = outside
 		if outside: splashes.restart()
@@ -243,3 +246,37 @@ func update(on: bool, outside: bool, cam: Vector3, feet: Vector3, flash: float) 
 	_glassMat.set_shader_parameter("flash", flash)
 	for m in _curtainMats: m.set_shader_parameter("flash", flash)
 	for c in curtains: c.global_position = cam
+
+## Can any drop in the box round the camera be seen? Indoors they're cut away under the roof, so
+## only where open ground (C.GROUNDS 2: outdoors) is within the box's reach (P16: deep inside a
+## wing they were all simulated, drawn and discarded), or, when the box reaches above the roof, a
+## skylight to see them through. Worked out again when the camera moves into another 4 m cell.
+const _CELL := 4.0
+var _seenKey := Vector3i(1 << 30, 0, 0)
+var _seen := true
+func _dropsSeen(cam: Vector3, outside: bool) -> bool:
+	var roofY := C.ROOF * C.H
+	if outside or cam.y > roofY: return true
+	var above := cam.y + TOP + TALL >= roofY
+	var key := Vector3i(floori(cam.x / _CELL), floori(cam.z / _CELL), 1 if above else 0)
+	if key == _seenKey: return _seen
+	_seenKey = key
+	var r := SPAN + 4.0 + _CELL * 1.5   # the box, the drops' drift and the cell
+	_seen = _openNear(cam.x, cam.z, r) or (above and _skylightNear(cam.x, cam.z, r))
+	return _seen
+
+static func _openNear(x: float, z: float, r: float) -> bool:
+	var GN: int = C.GN
+	var i0 := floori(x - r + C.EXT); var i1 := ceili(x + r + C.EXT)
+	var j0 := floori(z - r + C.EXT); var j1 := ceili(z + r + C.EXT)
+	if i0 < 0 or j0 < 0 or i1 >= GN or j1 >= GN: return true   # past the grid: the street
+	for j in range(j0, j1 + 1):
+		if C.GROUNDS.slice(j * GN + i0, j * GN + i1 + 1).has(2): return true
+	return false
+
+static func _skylightNear(x: float, z: float, r: float) -> bool:
+	for v in C.VOIDS:
+		var dx := maxf(0.0, maxf(v.minX - x, x - v.maxX))
+		var dz := maxf(0.0, maxf(v.minZ - z, z - v.maxZ))
+		if dx < r and dz < r: return true
+	return false

@@ -26,7 +26,6 @@ static func nearCross(u: float, d: float) -> bool:
 	for c in C.CROSS:
 		if absf(u - c) < d: return true
 	return false
-static func _crossNear(u: float, d: float) -> bool: return nearCross(u, d)
 static func rr(rng, a: float, b: float) -> float: return a + rng.next() * (b - a)
 static func _mesh(g: Geo, mat: Material, x: float, y: float, z: float) -> MeshInstance3D:
 	var m := Geo.mesh_node(g, mat)

@@ -52,6 +52,7 @@ func run(root: Node, _args: Array):
 	main.G.step = 1; main.refreshStep()
 	var step: int = main.G.step
 
+	main._timers.clear()   # the lines the puzzles and the break-out queued: a save waits for them (B57)
 	main.G.phase = "paused"
 	var msg: String = main.saveGame()
 	print("save: ", msg)

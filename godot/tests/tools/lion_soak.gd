@@ -2,7 +2,7 @@ extends RefCounted
 ## Soak (headless, ~4 min): long hunts looking for a stuck lion (BUGS.md B2). Prints, per run, the
 ## seconds it stood still beyond a 20 s grace, where, deaths, and its time per state. Not a
 ## pass/fail test: read the numbers.
-##   godot --headless --path godot res://tests/runner.tscn -- res://tests/lion_soak.gd
+##   godot --headless --path godot res://tests/runner.tscn -- res://tests/tools/lion_soak.gd
 var main
 const DT := 1.0 / 30
 func simRun(tag: String, minutes: float, pl: Dictionary) -> void:

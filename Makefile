@@ -11,8 +11,9 @@ RUN      = $(GODOT) --path $(PROJECT)
 TEST     = $(GODOT) --headless --path $(PROJECT) res://tests/runner.tscn --
 SHOT     = $(GODOT) --audio-driver Dummy --path $(PROJECT) res://tests/runner.tscn --
 
-# headless suites that `make test` runs, in order
-TESTS ?= core lion lion_face audio cage bugs bugs2 puzzle_logic puzzle_ui save world_parts nav models game lockdoor hunger circle yell prologue parking weather
+# headless suites that `make test` runs, in order (screenshot and measuring tools: godot/tests/tools)
+TESTS ?= core lion lion_face audio cage bugs bugs2 bugs3 puzzle_logic puzzle_ui save world_parts nav models game lockdoor hunger circle yell prologue parking weather \
+         player city cpu hud settings textures world menu perf
 
 LION_V2  := models/lion_v2
 LION_BLEND := $(LION_V2)/lion_v2_master.blend
@@ -52,13 +53,13 @@ test-%: ## run one suite, e.g. make test-lion
 
 shots: ## windowed, muted screenshots of the lion poses and the cage (OUT=dir, default /tmp/closing-time-shots)
 	@mkdir -p $(OUT)
-	$(SHOT) res://tests/lion_v2_shot.gd $(OUT)
-	$(SHOT) res://tests/cage_shot.gd $(OUT)
+	$(SHOT) res://tests/tools/lion_v2_shot.gd $(OUT)
+	$(SHOT) res://tests/tools/cage_shot.gd $(OUT)
 	@echo "shots in $(OUT)"
 
 lion-shots: ## only the lion pose sheet (POSES=kill,roar to pick)
 	@mkdir -p $(OUT)
-	$(SHOT) res://tests/lion_v2_shot.gd $(OUT) $(POSES)
+	$(SHOT) res://tests/tools/lion_v2_shot.gd $(OUT) $(POSES)
 
 lion-model: ## Blender: rebuild the lion_v2 mesh and rig from the old lion.glb
 	$(BLENDER) --background --python $(LION_V2)/build/01_model.py -- $(PROJECT)/assets/lion.glb $(LION_BLEND)

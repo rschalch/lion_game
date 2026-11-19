@@ -2,7 +2,7 @@ extends RefCounted
 ## Windowed: the lion's motion as a contact sheet, one PNG per scenario: <out dir>/motion_<name>.png
 ## Each sheet is a grid of frames taken at even intervals while a scripted move plays (turns, stops,
 ## a charge), so the body bend, the lean, the steps on the spot and the tail can be judged.
-## godot --path . res://tests/runner.tscn -- res://tests/lion_motion_shot.gd <out dir> [name,name] [--bones]
+## godot --path . res://tests/runner.tscn -- res://tests/tools/lion_motion_shot.gd <out dir> [name,name] [--bones]
 func run(root, args):
 	var out: String = args[0] if args.size() else "/tmp"
 	var only: Array = Array(args[1].split(",")) if args.size() > 1 and args[1] != "" and not args[1].begins_with("--") else []

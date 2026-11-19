@@ -1,6 +1,6 @@
 extends RefCounted
 ## Windowed: the lion locked in the show cage, glaring at you through the bars; then after the escape.
-## godot --audio-driver Dummy --path godot res://tests/runner.tscn -- res://tests/cage_shot.gd <out dir>
+## godot --audio-driver Dummy --path godot res://tests/runner.tscn -- res://tests/tools/cage_shot.gd <out dir>
 var main
 func run(root: Node, args: Array):
 	var out: String = args[0]

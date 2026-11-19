@@ -17,8 +17,6 @@ var _mesh: ArrayMesh = null
 func tri3(a: int, b: int, c: int) -> void:
 	idx.append(a); idx.append(c); idx.append(b)
 
-func vcount() -> int: return verts.size()
-
 func duplicate_geo() -> Geo:
 	var g := Geo.new()
 	g.verts = verts.duplicate(); g.norms = norms.duplicate(); g.uvs = uvs.duplicate()
@@ -450,21 +448,6 @@ static func _resample(inner: PackedVector2Array, outer: PackedVector2Array) -> P
 			if q.distance_squared_to(p) < best.distance_squared_to(p): best = q
 		out.append(best)
 	return out
-
-## Build from Three-style buffers (positions xyz..., optional normals/uvs, CCW index list or null).
-static func from_three(pos: PackedFloat32Array, nrm: PackedFloat32Array = PackedFloat32Array(), uv: PackedFloat32Array = PackedFloat32Array(), index: PackedInt32Array = PackedInt32Array()) -> Geo:
-	var g := Geo.new()
-	var n := pos.size() / 3
-	for i in n:
-		g.verts.append(Vector3(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]))
-		g.norms.append(Vector3(nrm[i * 3], nrm[i * 3 + 1], nrm[i * 3 + 2]) if nrm.size() == pos.size() else Vector3.UP)
-		g.uvs.append(Vector2(uv[i * 2], uv[i * 2 + 1]) if uv.size() == n * 2 else Vector2.ZERO)
-	if index.size():
-		for i in range(0, index.size(), 3): g.tri3(index[i], index[i + 1], index[i + 2])
-	else:
-		for i in range(0, n, 3): g.tri3(i, i + 1, i + 2)
-	if nrm.size() != pos.size(): g.compute_normals()
-	return g
 
 ## Smooth vertex normals from the triangles.
 func compute_normals() -> void:

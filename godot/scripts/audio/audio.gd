@@ -632,7 +632,9 @@ func rain(inK: float, outK: float, dt: float) -> void:
 
 ## A thunderclap: close (a crack and a boom) or far (a long low roll). Indoors it's duller.
 func thunder(close: bool, indoors: bool, k := 1.0) -> void:
-	if not ctx: return
+	# suspended (the title screen after a restart): the clock is stopped, so the voice would wait and
+	# start with every other one queued there the moment the game resumes (B47)
+	if not ctx or suspended: return
 	var pool: Array = weather.get("close" if close else "far", [])
 	if pool.is_empty(): return
 	var key := "thunder_close" if close else "thunder_far"
@@ -684,8 +686,12 @@ func ding(pos) -> void:
 	if not ctx: return
 	_syn("ding", pos, 1.0, 0.9, 0.01)
 
-func chime(pos) -> void: # PA announcement chime + garbled voice
+## PA announcement chime + garbled voice: only the fallback when there is no recorded
+## announcement (paAnnounce), so its 5 s buffer is rendered the first time it is needed, not at
+## every launch with the rest.
+func chime(pos) -> void:
 	if not ctx: return
+	if synthReady and not synth.has("chime"): synth["chime"] = _vars(1, _rChime)
 	_syn("chime", pos, 1.0, 1.0, 0.02)
 
 # ---------- spoken lines (ElevenLabs, generated once by tools/elevenlabs, see CREDITS.md)
@@ -825,7 +831,7 @@ func _renderAll() -> void:
 		["scratch", 5, _rScratch], ["crash", 3, _rCrash], ["sniff", 6, _rSniff], ["chain", 6, _rChain],
 		["pant", 3, _rPant], ["breath", 3, _rBreath], ["heartbeat", 1, _rHeart],
 		["blipUp", 1, _rBlip.bind(true)], ["blipDown", 1, _rBlip.bind(false)], ["ding", 1, _rDing],
-		["chime", 1, _rChime], ["chimeBells", 1, _rChimeBells], ["hum", 1, _rHum], ["powerUp", 1, _rPowerUp], ["flare", 1, _rFlare],
+		["chimeBells", 1, _rChimeBells], ["hum", 1, _rHum], ["powerUp", 1, _rPowerUp], ["flare", 1, _rFlare],
 		["flareHiss", 1, _rFlareHiss], ["fountain", 1, _rFountain], ["helicopter", 1, _rHeli], ["ambience", 1, _rAmbience]]
 	for e in spec: o[e[0]] = _vars(e[1], e[2])
 	_synthOut = o

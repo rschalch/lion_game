@@ -48,10 +48,8 @@ var lungeT := 0.0
 var trail: Array = []
 var trailT := 0.0
 var sniffT := 4.0
-var chainT := 0.0
 var roarPose := 0.0
 var smell := 0.0
-var snarlT := 3.0
 
 var floor := 0
 var heading := 0.0
@@ -288,6 +286,7 @@ func setState(s: String) -> void:
 			roarCall(1.2, false); growlT = 1.5 # the furious snarls start once the roar is out
 			aggression = minf(1, aggression + 0.06)
 			music.stinger()
+		ST.FRENZY: fz = {"dur": U.rand(9, 14), "sndT": 1.5}
 		ST.MENACE:
 			lastMenace = t
 			men = {"t": 0.0, "dur": U.rand(7, 12) * (1 - 0.3 * aggression), "dir": 1 if randf() < 0.5 else -1, "r": U.rand(5.5, 7),
@@ -340,7 +339,10 @@ func goTo(target: Dictionary) -> bool:
 		return _startCircle(target)
 	var r = Nav.planRoute(world.links, {"f": floor, "x": pos.x, "z": pos.z}, target, canUse)
 	if r == null or r.is_empty(): route = []; path = null; return false
-	if not _knowsWay(r): return _onOwnFloor(target)
+	if rampChase:
+		# the escalator you're on, right there: no "does it know the way", no balking at the foot
+		r[0] = r[0].duplicate(); r[0]["chase"] = true
+	elif not _knowsWay(r): return _onOwnFloor(target)
 	# just this one escalator: it works out the next floor when it gets there
 	route = r if r.size() == 1 or state in [ST.RELOCATE, ST.FLEE] or cage != null or r.any(func(st): return st.link.type == "climb") else [r[0]]
 	_pathToEntry()
@@ -365,19 +367,19 @@ func _knowsWay(r: Array) -> bool:
 	var e: Dictionary = link.a if r[0].forward else link.b
 	if U.hypot(e.x - pos.x, e.z - pos.z) > ESC_KNOW or not nav.lineClear(pos.x, pos.z, e.x, e.z, nav.opaque): return false
 	var key := "%d,%.1f,%.1f" % [link.a.f, link.a.x, link.a.z]
-	var m = _wayMemo.get(key)
-	if m == null or t > m[1]:
-		m = [randf() < ESC_TAKE, t + ESC_MEMO]; _wayMemo[key] = m
-	if not m[0]: return false
-	return true
+	var memo = _wayMemo.get(key)
+	if memo == null or t > memo[1]:
+		memo = [randf() < ESC_TAKE, t + ESC_MEMO]; _wayMemo[key] = memo
+	return memo[0]
 
 # ---- you on the floor above or below ------------------------------------------------------------
 ## A lion that knows you're on the floor just above (or below) doesn't think "escalator". It goes to
 ## the spot under (over) you and circles it, agitated, looking for a way up (down): short legs round
 ## the spot, stopping to stare at you, growling, now and then rearing up or roaring (_circleUnder).
 ## While it still sees you the circle follows you. Only once it has given that up (CIRCLE_T) does it
-## think of the escalators (_knowsWay); and an escalator right beside it, the one you're riding, it
-## takes at once (goTo: rampChase).
+## think of the escalators (_knowsWay). The escalator you're riding is the exception: it goes
+## straight for it, with no circling, no "does it know the way" and no refusal at the foot, only a
+## short balk (goTo: rampChase; _escBalk with chase).
 const CIRCLE_T := Vector2(25.0, 45.0)
 const CIRCLE_DONE := 60.0   # after circling a spot in vain: that long before it circles it again
 func _circleable() -> bool:
@@ -546,7 +548,7 @@ func follow(dt: float, speed: float, accel: float = 4) -> bool:
 	if trav != null: _traverse(dt, speed); return false
 	if path == null or path.is_empty():
 		if route.size():
-			if route[0].link.type == "esc" and _escBalk(dt, route[0].link): return false
+			if route[0].link.type == "esc" and _escBalk(dt, route[0].link, route[0].get("chase", false)): return false
 			var step: Dictionary = route.pop_front()
 			var pts: Array = step.link.pts.duplicate()
 			if not step.forward: pts.reverse()
@@ -597,18 +599,19 @@ func follow(dt: float, speed: float, accel: float = 4) -> bool:
 ## Moving stairs spook it: a lion is no mall-goer. At the foot of an escalator it stops, head down,
 ## sniffing at the steps, and only then gets on (a shorter balk in a charge). After you (stalking,
 ## charging, searching) it sometimes won't get on at all: a growl at the steps, and it hunts this
-## floor instead. Returns true while it holds back.
+## floor instead. Returns true while it holds back. On the escalator you're riding (chase) it never
+## refuses and only balks briefly.
 const ESC_REFUSE := 0.4
-func _escBalk(dt: float, link: Dictionary) -> bool:
+func _escBalk(dt: float, link: Dictionary, chase := false) -> bool:
 	if not is_same(_escLink, link):
 		_escLink = link
-		if state in [ST.STALK, ST.CHARGE, ST.SEARCH, ST.ALERT, ST.INVESTIGATE] and randf() < ESC_REFUSE:
+		if not chase and state in [ST.STALK, ST.CHARGE, ST.SEARCH, ST.ALERT, ST.INVESTIGATE] and randf() < ESC_REFUSE:
 			_escLink = null
 			_growl(0.7, U.rand(1.2, 2.0)); jawT = 0.8
 			setState(ST.SEARCH)
 			lastSeen = {"f": floor, "x": pos.x, "z": pos.z} # it has no idea where you went
 			return true
-		_escWait = U.rand(0.8, 1.5) if state == ST.CHARGE else U.rand(1.8, 3.5)
+		_escWait = U.rand(0.8, 1.5) if state == ST.CHARGE or chase else U.rand(1.8, 3.5)
 		audio.sniff(_P(headPos()), 0.5)
 	if _escWait > 0:
 		_escWait -= dt
@@ -1158,8 +1161,7 @@ func _startBatter(d: Dictionary) -> void:
 
 # Frustrated: tears around the floor blindly, roaring and knocking things over, then gives up.
 func _frenzy(dt: float, sm: float, p, v: float, d: float) -> void:
-	if fz == null: fz = {}
-	if stateTime < dt * 1.5: fz.dur = U.rand(9, 14); fz.sndT = 1.5; path = null
+	if fz == null: fz = {"dur": U.rand(9, 14), "sndT": 1.5}   # (set up by setState)
 	if v > 0 and p.floor == floor and d < 15: awareness = 1.3; setState(ST.CHARGE); return
 	rear = 0
 	if path == null or path.is_empty():
@@ -1183,7 +1185,7 @@ func _frenzy(dt: float, sm: float, p, v: float, d: float) -> void:
 		awareness = 0.3
 		setState(ST.SEARCH); searchLeft = 2
 
-func _pickWander(_p) -> Dictionary:
+func _pickWander() -> Dictionary:
 	# once it's starving it follows the smell of the only meat left in the mall, even before it has seen you
 	var huntBias := 0.3 + 0.45 * aggression if knows else maxf(0, hunger - 0.7) * 0.8
 	var f := floor
@@ -1206,11 +1208,9 @@ func _pickWander(_p) -> Dictionary:
 	var wp: Dictionary = U.pick(world.floors[f].wanderPoints)
 	return {"f": f, "x": wp.x, "z": wp.z, "y": wp.get("y")}
 
-static func floor_rand() -> float: return floorf(randf() * C.FLOORS)
-
 ## Once it knows about you, every so often it goes back to look where it last found you (WANDER,
 ## and on the way to a kitchen, B27): it doesn't know where you are now. True when it set off.
-func _huntTimer(dt: float, _p) -> bool:
+func _huntTimer(dt: float) -> bool:
 	if not knows or trav != null: return false
 	huntT -= dt
 	if huntT > 0: return false
@@ -1229,13 +1229,13 @@ func _wander(dt: float, sm: float, p) -> void:
 	if roarT <= 0:
 		roarT = U.rand(28, 50) * (1 - 0.5 * aggression)
 		if not dormant: roarCall(1.1, true); pauseT = 2; path = null; route = []
-	if _huntTimer(dt, p): return
+	if _huntTimer(dt): return
 	if pauseT > 0 and trav == null:
 		pauseT -= dt; curSpeed = U.approach(curSpeed, 0, dt * 6); headDown = 1
 		return
 	headDown = 0
 	if path == null and trav == null and route.is_empty():
-		if not goTo(_pickWander(p)): pauseT = 1
+		if not goTo(_pickWander()): pauseT = 1
 		return
 	# a slow, heavy, unhurried walk: ~1 m/s, a step every second and a half (a little brisker as it starves)
 	if follow(dt, 1.0 + 0.25 * aggression, 2.0): path = null; route = []; pauseT = U.rand(0.4, 1.4) * (1 - 0.5 * aggression) # a quick sniff, then on
@@ -1767,7 +1767,7 @@ func _forageStep(dt: float, sm: float) -> void:
 	if F == null or (F.get("meat") != null and F.meat.get("eaten", false)): feed = null; setState(ST.WANDER); return
 	posture = U.approach(posture, 0.2, dt)
 	if stateTime > 1.5: headDown = 0
-	if F.get("meat") == null and player != null and _huntTimer(dt, player): return
+	if F.get("meat") == null and player != null and _huntTimer(dt): return
 	if path == null and trav == null and route.is_empty(): goTo({"f": F.f, "x": F.ex, "z": F.ez})
 	var near: bool = floor == F.f and trav == null and U.hypot(F.ex - pos.x, F.ez - pos.z) < 1.2
 	# it trots to fresh meat; it strolls to the kitchens
