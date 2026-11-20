@@ -555,7 +555,7 @@ func _input(e: InputEvent) -> void:
 		KEY_DOWN: _move(id, 1)
 		KEY_LEFT, KEY_RIGHT:
 			if id != "settings": return
-			_cycleSetting(M.items[M.sel], -1 if e.keycode == KEY_LEFT else 1)
+			_cycleSetting(M.items[M.sel], -1 if e.keycode == KEY_LEFT else 1, false)
 		KEY_ENTER, KEY_KP_ENTER, KEY_SPACE: M.items[M.sel].pressed.emit()
 		KEY_ESCAPE:
 			if id == "settings": closeSettings()
@@ -749,7 +749,9 @@ func closeControls() -> void:
 	el.controls.visible = false
 	el[_settingsFrom].visible = true; _shownFrame = Engine.get_process_frames()
 
-const SETTING_ROWS := [["Difficulty", "difficulty"], ["Display", "display"], ["Resolution", "resolution"], ["Graphics", "graphics"],
+const SETTING_ROWS := [["Difficulty", "difficulty"],
+	["Master volume", "master"], ["Music", "music"], ["Sound effects", "effects"], ["Voices", "voices"],
+	["Display", "display"], ["Resolution", "resolution"], ["Graphics", "graphics"],
 	["V-Sync", "vsync"], ["Film grain", "grain"], ["Surface relief", "relief"]]
 
 func _choices(key: String) -> Array:
@@ -761,6 +763,7 @@ func _choices(key: String) -> Array:
 		"vsync": return settings.vsyncChoices()
 		"grain": return settings.grainChoices()
 		"relief": return settings.reliefChoices()
+	if Settings.VOLUME_BUS.has(key): return settings.volumeChoices()
 	return []
 
 func _choiceIndex(key: String) -> int:
@@ -770,14 +773,17 @@ func _choiceIndex(key: String) -> int:
 		if typeof(ch[i][1]) == typeof(cur) and ch[i][1] == cur: return i
 	return 0
 
-## Left/Right (or Enter / a click, which go forward) step a setting through its choices.
-func _cycleSetting(b: Button, dir: int) -> void:
+## Left/Right (or Enter / a click, which go forward) step a setting through its choices. A
+## volume stops at Off and 100 % under Left/Right (wrap = false) instead of jumping round.
+func _cycleSetting(b: Button, dir: int, wrap := true) -> void:
 	if not b.has_meta("key"): return
 	var key: String = b.get_meta("key")
 	var ch := _choices(key)
 	if ch.is_empty(): return
-	settings.set_value(key, ch[(_choiceIndex(key) + dir + ch.size()) % ch.size()][1])
-	_tick()
+	var i := _choiceIndex(key) + dir
+	if not wrap and Settings.VOLUME_BUS.has(key) and (i < 0 or i >= ch.size()): return
+	settings.set_value(key, ch[(i + ch.size()) % ch.size()][1])
+	_tick()   # on Master, after the change: it plays at the new master volume
 	_fillSettings.call_deferred()   # the resolution list depends on the window size
 
 func _fillSettings() -> void:

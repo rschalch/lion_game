@@ -157,7 +157,9 @@ func _buses() -> void:
 	rev.dry = 0.0; rev.wet = 1.0
 	AudioServer.add_bus_effect(r, rev)
 	_bus("Sfx", "Fx")
-	_bus("Voice", "Fx")
+	# straight to Master (at Fx's 0.9), so the Voices and Effects settings are independent; the
+	# voices' reverb send still goes through Reverb -> Fx
+	_bus("Voice", "Master", 0.9)
 	var s := _bus("StepsLP", "Fx") # crouching footsteps: lowpass 2200
 	AudioServer.add_bus_effect(s, _lp(2200, 0.7))
 	var sw := _bus("StepsLPWet", "Reverb")
@@ -171,6 +173,7 @@ func _buses() -> void:
 		var w := _bus("LionWet%d" % i, "Reverb")
 		AudioServer.add_bus_effect(w, _lp(12000, 0.7))
 		_lionBusFree.append(i)
+	Settings.applyVolumes()   # _bus() just reset Fx and Voice to their designed levels
 
 ## WebAudio lowpass Q is in dB; Godot's resonance is the linear Q.
 func _lp(f: float, qdb: float) -> AudioEffectLowPassFilter:

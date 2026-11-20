@@ -11,9 +11,16 @@ extends RefCounted
 ##   relief:     normal + roughness maps baked from tiled textures (off by default; takes effect
 ##               on the next start or restart)
 ##   difficulty: "easy" | "medium" | "hard": how far the lion sees you (Lion.SIGHT); medium by default
+##   volume:     master, music, effects, voices: 0..100 % each (100 by default = the mix as designed)
 
 static var PATH := "user://settings.cfg"   # tests point it at a file of their own
 const HEIGHTS := [2160, 1800, 1440, 1200, 1080, 900, 768, 720, 540]
+## Each volume setting scales one bus on top of its designed level: key -> [bus, base gain].
+## The buses are made by the audio engine and the music (Fx: every sound effect, ambience and
+## weather; Voice: Chris, the radio and the PA), which call applyVolumes() once they exist.
+const VOLUME_BUS := {"master": ["Master", 1.0], "music": ["Music", 0.8], "effects": ["Fx", 0.9], "voices": ["Voice", 0.9]}
+## static: the buses can be (re)made before or after the Settings object exists
+static var volume := {"master": 100, "music": 100, "effects": 100, "voices": 100}
 
 var display := "fullscreen"
 var resolution := 0
@@ -27,6 +34,7 @@ var quality: Quality
 
 func _init(quality_: Quality) -> void:
 	quality = quality_
+	for k in VOLUME_BUS: volume[k] = 100   # (static: don't keep a previous instance's values)
 	var cf := ConfigFile.new()
 	if cf.load(PATH) == OK:
 		# the file can be hand-edited: anything of the wrong type or out of range keeps the default
@@ -42,6 +50,19 @@ func _init(quality_: Quality) -> void:
 			if b is bool: set(k, b)
 		var df = cf.get_value("game", "difficulty", difficulty)
 		if df is String and Lion.SIGHT.has(df): difficulty = df
+		for k in VOLUME_BUS:
+			var vv = cf.get_value("audio", k, volume[k])
+			if vv is int or vv is float: volume[k] = clampi(roundi(vv / 10.0) * 10, 0, 100)
+	applyVolumes()
+
+## Set each volume bus to its designed level times the player's setting (0 % mutes it).
+static func applyVolumes() -> void:
+	for k in VOLUME_BUS:
+		var i := AudioServer.get_bus_index(VOLUME_BUS[k][0])
+		if i == -1: continue
+		var g: float = VOLUME_BUS[k][1] * volume[k] / 100.0
+		AudioServer.set_bus_volume_db(i, linear_to_db(maxf(g, 1e-5)))
+		AudioServer.set_bus_mute(i, volume[k] <= 0)
 
 func save() -> void:
 	var cf := ConfigFile.new()
@@ -52,6 +73,7 @@ func save() -> void:
 	cf.set_value("video", "grain", grain)
 	cf.set_value("video", "relief", relief)
 	cf.set_value("game", "difficulty", difficulty)
+	for k in VOLUME_BUS: cf.set_value("audio", k, volume[k])
 	cf.save(PATH)
 
 ## Called first thing in main (before the ~6 s mall build), so the game opens full screen.
@@ -115,6 +137,10 @@ func grainChoices() -> Array: return [["Off", false], ["On", true]]
 func reliefChoices() -> Array: return [["Off", false], ["On (after a restart)", true]]
 func difficultyChoices() -> Array: return [["Easy", "easy"], ["Medium", "medium"], ["Hard (a real lion's eyes)", "hard"]]
 func vsyncChoices() -> Array: return [["On", true], ["Off", false]]
+func volumeChoices() -> Array:
+	var out := [["Off", 0]]
+	for p in range(10, 101, 10): out.append(["%d%%" % p, p])
+	return out
 func resolutionChoices() -> Array:
 	var ws := DisplayServer.window_get_size()
 	var aspect := float(ws.x) / maxf(1.0, ws.y)
@@ -134,6 +160,7 @@ func current(key: String):
 		"grain": return grain
 		"relief": return relief
 		"difficulty": return difficulty
+	if VOLUME_BUS.has(key): return volume[key]
 	return null
 
 func set_value(key: String, v) -> void:
@@ -147,5 +174,10 @@ func set_value(key: String, v) -> void:
 		"grain": grain = v
 		"relief": relief = v
 		"difficulty": difficulty = v
+	if VOLUME_BUS.has(key):
+		volume[key] = v
+		applyVolumes()   # nothing else changes: don't touch the window or the graphics
+		save()
+		return
 	apply()
 	save()

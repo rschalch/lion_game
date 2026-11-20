@@ -57,6 +57,7 @@ static func _bus() -> void:
 	if AudioServer.get_bus_index("Music") != -1: return
 	AudioServer.add_bus(); var bi := AudioServer.bus_count - 1; AudioServer.set_bus_name(bi, "Music")
 	AudioServer.set_bus_send(bi, "Master"); AudioServer.set_bus_volume_db(bi, linear_to_db(0.8))
+	Settings.applyVolumes()   # the player's Music volume
 
 ## A new run (restart or load): every layer silent at once, not faded out from the last run's
 ## chase (the gains don't move while the engine is suspended, B29); stingers cut.
