@@ -27,6 +27,8 @@ var player: Player
 var rig: CameraRig
 var lion: Lion
 var puzzles: Puzzles
+var cctv: Cctv               # the atrium camera on the Operations monitor wall
+var cut: PowerCut            # the cutscene when the power comes back
 
 ## Story steps. 1-12 walk through the ten puzzles (scripts/game/puzzles.gd); see refreshStep().
 const ST_FUSES := 2
@@ -180,6 +182,8 @@ func _ready() -> void:
 	_foodLeft = world.foodSpots.map(func(sp): return sp.left)
 	_placePickups()
 	opsDoor = {"f": C.OPS.f, "x": C.OPS.door.x, "z": C.OPS.door.z}
+	cctv = Cctv.new(); add_child(cctv); cctv.aim(world.cage)
+	cut = PowerCut.new(self)
 	heli = _makeHeli()
 	flare = Node3D.new()
 	flareLight = Gfx.point(0xff3020, 0, 26, 1.6); flare.add_child(flareLight)
@@ -208,7 +212,7 @@ func _newLion() -> Lion:
 		"onKill": func(): startDeath(),
 		"onMeatEaten": func(m): if is_instance_valid(m.mesh): m.mesh.queue_free(),
 		"onRemains": func(o): _remains(o),
-		"onCageLunge": func(_d): _cageLunge(),
+		"onCageStrike": func(kind, k): _cageStrike(kind, k),
 		"onBatter": func(d): shakeLockDoor(d),
 		"onFeed": func(l, _F):
 			if G.heardFeed or player.floor != l.floor or l.dist > 45: return
@@ -973,6 +977,8 @@ func powerOn() -> void:
 	rig.addShake(0.5)
 	refreshStep(); G.checkpoint = {"f": C.OPS.f, "x": C.OPS.inside.x, "z": C.OPS.inside.z, "yaw": 0.0}
 	lion.aggression = minf(1, lion.aggression + 0.25); lion.knows = true
+	cctv.powered = true
+	if cut.start(): return   # in Operations: you watch the cage open on the security monitor (power_cut.gd)
 	endPrologue()
 	later(2.6, func(): lion.roarCall(1.3, true))
 	hud.say([["you", "Power's back! The console is fully online."], ["you", "…and that roar. It heard the generators kick in. It's angry now."], ["sys", "New: floor lights, elevator and the radio are available at the console."]])
@@ -1116,15 +1122,21 @@ func fireFlare() -> void:
 # The lion starts locked in the "Wild Nights" show cage in the atrium: pacing, starving, furious.
 # The cage door is on the show's electric lock: it holds while the mall is dark, however hard the
 # lion throws itself at the bars. It only lets go when the power grid comes back on (powerOn).
-func endPrologue() -> void:
+## watched: the power-on cutscene is showing it (the gate swings as the lion hits it, and the
+## cutscene has your lines); otherwise the gate is simply open and you hear it from wherever you are.
+func endPrologue(watched := false) -> void:
 	if G.pro.stage >= 9: return
 	G.pro.stage = 9
 	var c: Dictionary = world.cage
-	c.door.visible = false; c.debris.visible = true
 	c.col.off = true; rebuildNav(c.f, c.col)
-	var q := {"x": c.x - c.bx, "y": c.f * C.H + 1.5, "z": c.z}   # the gate
+	var q := _gatePos()
 	audio.lionOccl = minf(1, absi(player.floor - c.f) * 0.4)
-	audio.crash(q, 1.0); audio.clank(q, 1.0); later(0.2, func(): audio.clank(q, 0.8)); later(0.5, func(): audio.clank(q, 0.6))
+	audio.crash(q, 1.0)
+	_gateUnlocked = true
+	if watched: _gateT = 1.0   # updateGate swings it and rings it against the bars
+	else:
+		_setGate(1.0, true)
+		audio.clank(q, 1.0); later(0.2, func(): audio.clank(q, 0.8)); later(0.5, func(): audio.clank(q, 0.6))
 	lion.roarCall(1.4, true)
 	# if you're not right there it bolts for the dark: somewhere on this floor or the one above,
 	# a different spot every time (the lion only runs for it ~15 s, then starts hunting)
@@ -1134,6 +1146,7 @@ func endPrologue() -> void:
 	var wp: Dictionary = U.pick(far) if far.size() else (U.pick(wps) if wps.size() else {"x": 60.0, "z": 0.0})
 	lion.breakOut({"f": f, "x": wp.x, "z": wp.z})
 	lion.roarT = U.rand(25, 40)
+	if watched: return
 	var d := U.hypot(player.pos.x - c.x, player.pos.z - c.z)
 	if player.floor == c.f and d < 25:
 		rig.addShake(0.6); music.stinger()
@@ -1141,12 +1154,104 @@ func endPrologue() -> void:
 	else:
 		later(1.5, func(): hud.say([["you", "That crash… metal on stone. The cage."], ["you", "Oh God. It's out. It's loose in here with me."]]))
 
-func _cageLunge() -> void:
+# ---- the cage gate: hinged at its north post, it swings out and right round against the bars
+var _gate := 0.0             # 0 shut .. 1 wide open
+var _gateT := 0.0            # where it is going
+var _gateV := 0.0            # swings per second, on its way open
+var _gateUnlocked := false   # the lock's lamp: red, green
+const GATE_SWING := deg_to_rad(172.0)
+const GATE_AJAR := 0.08      # off the lock: a hand's width
+func _gatePos() -> Dictionary:
 	var c: Dictionary = world.cage
-	var q := {"x": lion.pos.x, "y": c.f * C.H + 1.5, "z": lion.pos.z}
-	audio.clank(q, 1.0); audio.thud(q, 0.8); rig.addShake(0.35)
+	return {"x": c.x - c.bx, "y": c.f * C.H + 1.5, "z": c.z}
+
+func _showGate() -> void:
+	var c: Dictionary = world.cage
+	var nd := c.door as Node3D
+	if not nd.has_meta("pos0"): nd.set_meta("pos0", nd.position)
+	var p0: Vector3 = nd.get_meta("pos0")
+	var hinge := Vector3(c.x - c.bx, 0.0, c.z - 0.95)
+	var b := Basis(Vector3.UP, -GATE_SWING * _gate)
+	nd.transform = Transform3D(b, p0 + hinge - b * hinge)
+	_setLamp(c.lamp, 0x22ff66 if _gateUnlocked else 0xff2a1a)
+
+func _setGate(k: float, unlocked: bool) -> void:
+	_gate = k; _gateT = k; _gateV = 0.0; _gateUnlocked = unlocked
+	_showGate()
+
+## The electric lock lets go: the lamp turns green, the bolt drops, the gate drifts off its latch.
+func cageUnlock() -> void:
+	if _gateUnlocked: return
+	_gateUnlocked = true; _gateT = maxf(_gateT, GATE_AJAR)
+	var q := _gatePos()
+	audio.clank(q, 0.7); later(0.35, func(): audio.creak(q))
+	lion.cageAjar()
+	_showGate()
+
+## Wide open, now (the cutscene skipped).
+func openGate() -> void: _setGate(1.0, true)
+
+func updateGate(dt: float) -> void:
+	if _gate == _gateT and _gateV == 0.0: return
+	if _gateT < 0.5:
+		_gate += (_gateT - _gate) * minf(1.0, dt * 1.6)
+		if absf(_gateT - _gate) < 0.001: _gate = _gateT
+	else:
+		# thrown open: it hits the bars, rings and bounces
+		_gateV = minf(5.0, _gateV + 30.0 * dt)
+		_gate += _gateV * dt
+		if _gate >= 1.0:
+			_gate = 1.0
+			if _gateV > 0.8:
+				var q := _gatePos()
+				audio.clank(q, minf(1.0, 0.25 * _gateV))
+				_gateV = -_gateV * 0.28
+			else: _gateV = 0.0
+	_showGate()
+
+## The caged lion lands a blow on the bars (Lion._cageFury): "slam" (its whole weight), "rear" (its
+## forepaws crashing onto them), "rake" (claws dragged down them), "claw" (a forepaw brought down on
+## them from overhead), "swipe" (a paw through them).
+## k: how hard, 0..1. The bars ring and shudder, the floor shakes under you if you're close.
+func _cageStrike(kind: String, k: float) -> void:
+	var c: Dictionary = world.cage
+	# where it hits: the bars between it and you
+	var bx := clampf(player.pos.x, c.x - c.bx, c.x + c.bx)
+	var bz := clampf(player.pos.z, c.z - c.bz, c.z + c.bz)
+	var q := {"x": bx, "y": c.f * C.H + (2.4 if kind in ["rear", "rake"] else (2.0 if kind == "claw" else 1.5)), "z": bz}
+	if kind == "rake":
+		audio.scratch(q, 0.5); audio.clank(q, 0.3)
+	else:
+		var t: float = audio.currentTime
+		audio.clank(q, 0.6 + 0.5 * k); audio.clank(q, 0.35 * k, t + 0.12); audio.clank(q, 0.18 * k, t + 0.27)   # the bars ring on
+		if kind != "swipe": audio.thud(q, 0.6 + 0.6 * k)
+	var near := clampf(1.0 - U.hypot(player.pos.x - bx, player.pos.z - bz) / 10.0, 0.0, 1.0) if player.floor == c.f else 0.0
+	rig.addShake((0.1 + 0.45 * k) * near)
+	var out := Vector2(bx - lion.pos.x, bz - lion.pos.z)
+	if out.length() > 0.01: _cageShakeDir = out.normalized()
+	_cageShake = maxf(_cageShake, k)
+	if kind == "rake": return
 	G.pro.lunges += 1
 	if G.pro.lunges == 1: hud.say([["you", "Jesus— it went for me. Right through the bars."], ["you", "That door rattled. It won't hold forever. Get away from it."]])
+
+## The bars shudder after a blow: the whole cage leans out toward where it was hit and rings back,
+## pivoting on the stage (a shear, so the bar feet stay put and the tops swing).
+var _cageShake := 0.0
+var _cageShakeDir := Vector2.RIGHT
+var _cageShaking := false
+func updateCageShake(dt: float) -> void:
+	if _cageShake <= 0.0 and not _cageShaking: return
+	var c: Dictionary = world.cage
+	_cageShake = maxf(0.0, _cageShake - dt * 1.8)
+	_cageShaking = _cageShake > 0.0
+	var a := 0.016 * _cageShake * _cageShake * sin(G.time * 46.0)   # lean of the tops per metre of height
+	var b := Basis(Vector3.RIGHT, Vector3(_cageShakeDir.x * a, 1.0, _cageShakeDir.y * a), Vector3.BACK)
+	for n in ([c.bars, c.door] if _gate == 0.0 else [c.bars]):   # an open gate hangs on its hinge
+		var nd := n as Node3D
+		if not nd.has_meta("pos0"): nd.set_meta("pos0", nd.position)
+		var p0: Vector3 = nd.get_meta("pos0")
+		var pivot := Vector3(0.0, p0.y + 0.5, 0.0)   # the stage top
+		nd.transform = Transform3D(b, pivot + b * (p0 - pivot))
 
 ## The caged lion is in plain view: across the ground floor with nothing solid in between (the
 ## bars don't block the view), or from a gallery above, over the atrium railing.
@@ -1187,6 +1292,7 @@ func updatePrologue(dt: float) -> void:
 func startDeath() -> void:
 	if G.phase != "playing" and G.phase != "console": return
 	if hud.consoleOpen or hud.puzzleOpen: closeConsole(false)
+	cut.finish(true)
 	G.phase = "dying"; G.deathT = 0.0; G.deaths += 1
 	hud.prompt(null)   # no "E: open" over the death (B44)
 	# no calm voice under the death theme (B35); radio lines still to come are kept for the respawn
@@ -1197,6 +1303,150 @@ func startDeath() -> void:
 	if rig.mode != "first": rig.setMode("first"); hud.mode(rig.mode)
 	audio.lionOccl = 0; audio.roar({"x": lion.pos.x, "y": lion.pos.y + 1.3, "z": lion.pos.z}, 1.5, false, AudioEngine.MOOD_RAGE)
 	music.stinger(); hud.flash(); rig.addShake(1.2)
+
+# ------------------------------------------------------------------ falls: your voice, your blood
+## Chris's voice in a fall (tools/elevenlabs/fall_audition.json): a scream once you are really
+## dropping, a cry of pain on a hurt landing (_fell), groans every few seconds while you crawl.
+## The scream and the cry carry (the lion hears them); the groans only close by.
+var _scream = null        # the scream playing, cut on impact
+var _screamed := false    # this fall has had its scream
+var _crawlT := 0.0
+var _fallLast := {}
+func _fallPick(kind: String) -> String:
+	var k: int = (int(_fallLast.get(kind, -1)) + 1 + randi() % 3) % 4   # 1 of 4, never the same twice running
+	_fallLast[kind] = k
+	return "%s_%d" % [kind, k + 1]
+
+func _fallVoice(dt: float) -> void:
+	if player.air and not _screamed and player.fallTop - player.pos.y > 2.0:
+		_screamed = true
+		_scream = audio.fallVoice(_fallPick("fear"))
+		emitNoise(player.floor, player.pos.x, player.pos.z, 30)
+	elif not player.air and player.mantle == null and _screamed:
+		_screamed = false
+		if _scream: audio.cut(_scream, 0.25); _scream = null   # caught by the escalator: breath back
+	if player.injured > 0 and G.phase == "playing":
+		_crawlT -= dt
+		if _crawlT <= 0:
+			_crawlT = U.rand(7.0, 12.0)
+			audio.fallVoice(_fallPick("crawl"))
+			emitNoise(player.floor, player.pos.x, player.pos.z, 5)
+
+## Bleeding (while hurt from a fall): smears where you crawl, every BLOOD_STEP metres, smaller as
+## it stops; a drop now and then while you lie still. All in one MultiMesh, the oldest reused
+## past BLOOD_MAX. Saved with the game.
+const BLOOD_MAX := 800
+const BLOOD_STEP := 0.55
+var _bloodMM: MultiMeshInstance3D = null
+var _bloodData: Array = []   # [f, x, y, z, ry, sx, sz] per mark, in order, for a save
+var _bloodN := 0             # marks made (the next slot is _bloodN % BLOOD_MAX)
+var _bloodDist := 0.0
+var _bloodStill := 0.0
+var _bloodAt := Vector3.ZERO
+
+func _bloodMark(f: int, x: float, y: float, z: float, ry: float, sx: float, sz: float) -> void:
+	if _bloodMM == null:
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = Color.WHITE; mat.vertex_color_use_as_albedo = true
+		mat.albedo_texture = _bloodTex()
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR; mat.alpha_scissor_threshold = 0.5
+		mat.roughness = 0.55; mat.metallic = 0.0; mat.metallic_specular = 0.25
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_colors = true
+		var q := PlaneMesh.new(); q.size = Vector2(2, 2)   # flat, facing up; scaled per mark
+		mm.mesh = q; mm.instance_count = BLOOD_MAX; mm.visible_instance_count = 0
+		_bloodMM = MultiMeshInstance3D.new(); _bloodMM.multimesh = mm; _bloodMM.material_override = mat
+		_bloodMM.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_bloodMM.custom_aabb = AABB(Vector3(-2000, -50, -2000), Vector3(4000, 200, 4000))
+		add_child(_bloodMM)
+	var mm2: MultiMesh = _bloodMM.multimesh
+	var i := _bloodN % BLOOD_MAX
+	var b := Basis(Vector3.UP, ry) * Basis.from_scale(Vector3(sx, 1, sz))
+	mm2.set_instance_transform(i, Transform3D(b, Vector3(x, y + 0.012 + (_bloodN % 7) * 0.0006, z)))
+	var v := U.rand(0.7, 1.15)
+	mm2.set_instance_color(i, Color(0.11 * v, 0.006 * v, 0.008 * v))   # near-black red: old blood under a torch
+	_bloodN += 1
+	mm2.visible_instance_count = mini(_bloodN, BLOOD_MAX)
+	var rec := [f, x, y, z, ry, sx, sz]
+	if _bloodData.size() < BLOOD_MAX: _bloodData.append(rec)
+	else: _bloodData[i] = rec
+
+## A splat with a ragged edge and a few flecks round it (alpha, white: tinted per mark).
+func _bloodTex() -> ImageTexture:
+	var N := 128
+	var img := Image.create(N, N, false, Image.FORMAT_RGBA8)
+	var nz := FastNoiseLite.new(); nz.seed = 7; nz.frequency = 0.9
+	var flecks: Array = []
+	for i in 9:
+		var a := randf() * TAU
+		var d := U.rand(0.55, 0.85)
+		flecks.append([0.5 + cos(a) * d * 0.5, 0.5 + sin(a) * d * 0.5, U.rand(0.015, 0.04)])
+	for y in N:
+		for x in N:
+			var u := (x + 0.5) / N - 0.5
+			var w := (y + 0.5) / N - 0.5
+			var ang := atan2(w, u)
+			var rim := 0.34 * (1.0 + 0.28 * nz.get_noise_2d(cos(ang) * 2.0, sin(ang) * 2.0) + 0.08 * nz.get_noise_2d(cos(ang) * 7.0, sin(ang) * 7.0))
+			var a := 1.0 if Vector2(u, w).length() < rim else 0.0
+			for f in flecks:
+				if Vector2((x + 0.5) / N - f[0], (y + 0.5) / N - f[1]).length() < f[2]: a = 1.0
+			img.set_pixel(x, y, Color(1, 1, 1, a))
+	img.generate_mipmaps()
+	return ImageTexture.create_from_image(img)
+
+func _bloodClear() -> void:
+	_bloodData.clear(); _bloodN = 0
+	if _bloodMM: _bloodMM.multimesh.visible_instance_count = 0
+
+func _bleed(dt: float) -> void:
+	if player.injured <= 0 or player.air or player.ramp != null or player.mantle != null:
+		_bloodAt = player.pos; _bloodDist = 0.0; return
+	var k: float = 0.45 + 0.55 * player.injured / Player.FALL.injury   # it slows as it clots
+	var step := Vector2(player.pos.x - _bloodAt.x, player.pos.z - _bloodAt.z)
+	_bloodDist += step.length()
+	if step.length() > 0.001:
+		_bloodStill = 0.0
+		if _bloodDist >= BLOOD_STEP:
+			_bloodDist = 0.0
+			var ry := atan2(step.x, step.y)
+			var side := U.rand(-0.08, 0.08)
+			_bloodMark(player.floor, player.pos.x + cos(ry) * side, player.pos.y, player.pos.z - sin(ry) * side,
+				ry + U.rand(-0.25, 0.25), U.rand(0.09, 0.13) * k, U.rand(0.22, 0.32) * k)
+	else:
+		_bloodStill += dt
+		if _bloodStill > 2.5:
+			_bloodStill = 0.0
+			_bloodMark(player.floor, player.pos.x + U.rand(-0.2, 0.2), player.pos.y, player.pos.z + U.rand(-0.2, 0.2), randf() * TAU, 0.09 * k + 0.03, 0.09 * k + 0.03)
+	_bloodAt = player.pos
+
+## A bad landing (player.gd FALL): one floor down you are hurt and crawl; two floors kill you.
+func _fell(ev: String) -> void:
+	var pos := {"x": player.pos.x, "y": player.pos.y, "z": player.pos.z}
+	audio.thud(pos, 1.0); rig.addShake(1.0 if ev == "dead" else 0.7)
+	audio.cut(_scream); _scream = null   # the scream stops dead on the floor
+	if ev == "hurt":
+		hud.toast("You can't stand, and you're bleeding. Crawl (it will pass)")
+		later(0.25, func(): if player.injured > 0: audio.fallVoice(_fallPick("pain")))
+		emitNoise(player.floor, player.pos.x, player.pos.z, 30)   # the cry carries
+		_crawlT = U.rand(5.0, 8.0)
+		_bloodMark(player.floor, player.pos.x, player.pos.y, player.pos.z, randf() * TAU, 0.6, 0.5)   # where you hit
+		for i in 5: _bloodMark(player.floor, player.pos.x + U.rand(-0.8, 0.8), player.pos.y, player.pos.z + U.rand(-0.8, 0.8), randf() * TAU, U.rand(0.05, 0.12), U.rand(0.05, 0.12))
+		lion.bloodWaft(player)   # fresh blood: it smells you from far off and comes
+		return
+	if G.phase != "playing" and G.phase != "console": return
+	if hud.consoleOpen or hud.puzzleOpen: closeConsole(false)
+	cut.finish(true)
+	G.deaths += 1
+	hud.flash()
+	hud.prompt(null)
+	_heldSubs = hud.subQueue.filter(func(l): return l[0] == "radio")
+	hud.clearSubs()
+	player.nvg = false; player.flashlight = false
+	_modeBeforeDeath = rig.mode
+	G.phase = "dead"; input.unlock()
+	music.theme("death")
+	hud.setEnd("YOU FELL", "You fell two floors, down to <b>%s</b>.<br>A fall of one floor hurts; two is too far." % C.FLOOR_NAME[player.floor], true)
+	hud.showEl("end", true); hud.showEl("hud", false)
 
 func respawn() -> void:
 	_timers.clear()
@@ -1265,7 +1515,9 @@ func _resetRun(place := true) -> void:
 		d.k = 0.0; d.shake = 0.0; d.hinge.rotation.y = d.openYaw
 	var c: Dictionary = world.cage
 	if c.col.get("off", false): navDirty[c.f] = true
-	c.door.visible = true; c.debris.visible = false; c.col.off = false
+	c.col.off = false; _setGate(0.0, false)
+	cut.abort(); cctv.reset(false)
+	if _cageShaking: _cageShake = 0.0; updateCageShake(0.0)   # the bars back upright
 	if puzzles.solved.door: navDirty[C.OPS.f] = true
 	for f in world.litFloors.size(): world.litFloors[f] = false
 	for ft in world.fountains:
@@ -1291,6 +1543,7 @@ func _resetRun(place := true) -> void:
 	rings.clear()
 	for g in _remainsNodes: if is_instance_valid(g): g.queue_free()
 	_remainsNodes.clear(); _remainsData.clear()
+	_bloodClear()
 	flare.visible = false; flareLight.light_energy = 0.0
 	heli.g.visible = false; heliSpot.light_energy = 0.0
 	if heli.sound: heli.sound.stop(); heli.sound = null
@@ -1338,6 +1591,7 @@ func _applySave(d: Dictionary) -> void:
 	var g: Dictionary = G0.duplicate(true)
 	g.merge(d.G, true)
 	G = g
+	cctv.reset(G.power)
 	var navDirty := {}
 	# you
 	var ps: Dictionary = d.player
@@ -1352,6 +1606,7 @@ func _applySave(d: Dictionary) -> void:
 	var vl: Array = d.get("vendLeft", [])
 	for i in mini(world.vendings.size(), vl.size()): world.vendings[i].left = vl[i]
 	if ps.crouching: player.crouching = true; player.eyeH = Player.P.eyeCrouch
+	player.injured = ps.get("injured", 0.0)
 	# the puzzles
 	var pz: Dictionary = d.puzzles
 	puzzles.solved = pz.solved; puzzles.data = pz.data
@@ -1379,6 +1634,8 @@ func _applySave(d: Dictionary) -> void:
 	elev = {"floor": d.elevFloor, "door": 0.0, "state": "idle", "target": d.elevFloor, "t": 0.0, "openT": 0.0}
 	if playerInCar(): elev.door = 1.0; elev.state = "open"; elev.openT = 7.0   # saved in the car: not shut in (B30)
 	for o in d.remains: _remains(o)
+	_bloodClear()
+	for m in d.get("blood", []): _bloodMark(int(m[0]), m[1], m[2], m[3], m[4], m[5], m[6])
 	# what's lying around
 	for q in d.pickups:
 		makePickup(q.type, q.f, q.x, q.y, q.z)
@@ -1387,7 +1644,7 @@ func _applySave(d: Dictionary) -> void:
 	var ls: Dictionary = d.lion
 	if G.pro.stage >= 9:
 		var c: Dictionary = world.cage
-		c.door.visible = false; c.debris.visible = true; c.col.off = true; navDirty[c.f] = true
+		c.col.off = true; _setGate(1.0, true); navDirty[c.f] = true
 	if not ls.caged:
 		lion.reset({"f": ls.f, "x": ls.x, "z": ls.z})
 	for k in SaveGame.LION_KEYS:
@@ -1510,7 +1767,7 @@ func _process(delta: float) -> void:
 	var active: bool = G.phase in ["playing", "console", "dying", "won"]
 	if active:
 		update(dt)
-		if G.phase == "playing": quality.tick(delta)
+		if G.phase == "playing" and not cut.active: quality.tick(delta)   # (the monitor's camera is a second view)
 	elif G.phase == "intro":
 		rig.update(player, dt); updateLights(dt)
 	hud.tick(0.0 if G.phase == "paused" else dt)
@@ -1520,7 +1777,9 @@ func update(dt: float) -> void:
 	G.time += dt
 	# nothing queued for later lands while it mauls you (B44: a forceHunt took it out of KILL)
 	if G.phase != "dying" and G.phase != "dead": _tickTimers(dt)
-	var playing: bool = G.phase == "playing"
+	if G.phase == "playing": cut.update(dt)
+	cut.tick(dt)
+	var playing: bool = G.phase == "playing" and not cut.active
 	if playing:
 		if input.consume("KeyV"): hud.mode(rig.cycle())
 		if input.consume("KeyP"):
@@ -1549,11 +1808,15 @@ func update(dt: float) -> void:
 			hud.showEl("end", true); hud.showEl("hud", false)
 	else:
 		player.update(dt, input, floorColliders, 0.0022 if playing else 0.0, onStep)
+		_fallVoice(dt)
+		if player.fallEvent != "": _fell(player.fallEvent); player.fallEvent = ""
+		_bleed(dt)
 	if playing:
 		var it = currentInteraction()
 		hud.prompt(it.text if it else null)
 		updateDoors(dt, it)
 		updateLockDoors(dt)
+		updateCageShake(dt)
 		updateHunger()
 		if it and input.consume("KeyE") and it.get("e"): it.e.call()
 		if it and input.consume("KeyR") and it.get("r"): it.r.call()
@@ -1577,6 +1840,8 @@ func update(dt: float) -> void:
 	refreshStep()
 	puzzles.update(dt)
 
+	updateGate(dt)
+	cctv.update(dt, player.floor == C.OPS.f and U.inRect(player.pos.x, player.pos.z, C.OPS.rect), G.time)
 	rig.b1Shown = showB1()
 	rig.update(player, dt)
 	updateDecor(dt)
@@ -1613,6 +1878,7 @@ func update(dt: float) -> void:
 	if lion.state == Lion.ST.STALK: danger = maxf(danger, 0.7)
 	if lion.state == Lion.ST.MENACE: danger = maxf(danger, 0.95)
 	if chase: danger = 1
+	danger = maxf(danger, cut.fear)   # what you just saw on the monitor
 	if G.phase == "won": danger = 0
 	audio.heartbeat(dt, danger)
 	# Before the escape you don't know there's a lion: only the dread (plus the tension layer once

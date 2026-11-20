@@ -3,11 +3,11 @@ extends RefCounted
 ## Clip blender for the lion_v2 model (assets/lion_v2.glb, built by models/lion_v2/build/).
 ## It samples the clips' bone tracks itself and writes the blend to the skeleton, so the lion's AI
 ## keeps full control: any mix of clips at any time, and its own layer on top (look, jaw, face, tail).
-## Clips: idle walk stalk gallop crouch roar swipe_l swipe_r lunge pounce maul feed rear.
+## Clips: idle walk stalk gallop crouch roar swipe_l swipe_r claw_l claw_r lunge pounce maul feed rear rake.
 
 ## distance covered by one cycle of each gait clip, in metres (from models/lion_v2/clips.json)
 const STRIDE := {"walk": 1.586, "stalk": 1.297, "gallop": 3.652}
-const LOOPS := ["idle", "walk", "stalk", "gallop", "crouch", "maul", "feed", "rear"]
+const LOOPS := ["idle", "walk", "stalk", "gallop", "crouch", "maul", "feed", "rear", "rake"]
 
 var sk: Skeleton3D
 var clips := {}          # name -> {anim, len, loop, rot: {bone: track}, pos: {bone: track}}

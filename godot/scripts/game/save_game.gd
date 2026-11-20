@@ -41,6 +41,7 @@ static func canSave(main) -> String:
 	var G: Dictionary = main.G
 	var p = main.player
 	if G.step >= main.ST_SURVIVE: return "Not now. The helicopter is coming."
+	if main.cut.active: return "Not now."
 	if p.scripted or p.ramp != null or p.air: return "Not while you're climbing or on the move."
 	if main.elev.state == "moving": return "Not while the elevator is moving."
 	# a line or a sound still to come (main.later) is a closure and can't be saved: it would never
@@ -84,7 +85,7 @@ static func snapshot(main) -> Dictionary:
 		"savedAt": Time.get_datetime_string_from_system(false, true),
 		"G": main.G.duplicate(true),
 		"player": {"f": p.floor, "x": p.pos.x, "z": p.pos.z, "lift": p.lift, "yaw": p.yaw, "pitch": p.pitch, "crouching": p.crouching,
-			"stamina": p.stamina, "flashlight": p.flashlight, "hasTorch": p.hasTorch, "hasNvg": p.hasNvg, "nvg": p.nvg, "battery": p.battery, "cans": p.cans, "fuses": p.fuses, "meat": p.meat, "hunger": p.hunger},
+			"stamina": p.stamina, "flashlight": p.flashlight, "hasTorch": p.hasTorch, "hasNvg": p.hasNvg, "nvg": p.nvg, "battery": p.battery, "cans": p.cans, "fuses": p.fuses, "meat": p.meat, "hunger": p.hunger, "injured": p.injured},
 		"lion": lion,
 		"puzzles": {"solved": Pz.solved.duplicate(), "data": Pz.data.duplicate(true), "notesFound": Pz.notesFound.duplicate(),
 			"noteFloors": Pz.noteFloors.duplicate(), "hasCard": Pz.hasCard, "hasFlare": Pz.hasFlare, "readPlaque": Pz.readPlaque,
@@ -98,6 +99,7 @@ static func snapshot(main) -> Dictionary:
 		"vendLeft": w.vendings.map(func(v): return v.left),
 		"thrownMeat": meat,
 		"remains": main._remainsData.duplicate(true),
+		"blood": main._bloodData.duplicate(true),
 	}
 
 static func save(main) -> bool:

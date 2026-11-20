@@ -224,6 +224,28 @@ func _init() -> void:
 	HELIPAD = {"x": hp.x, "z": hp.z, "r": 7.0}
 	LAYOUT = _makeLayout()
 	_build_grounds()
+	_build_holes()
+
+## HOLES[f]: where floor f has no slab under you: the atrium and court voids and the openings the
+## escalators come up through (the same holes world.gd cuts out of the slab). Fall in and you drop
+## to the floor below (player.gd).
+var HOLES: Array = []
+func _build_holes() -> void:
+	for f in FLOORS + 1:
+		var hs: Array = voidsFor(f) if f < ROOF else []
+		for r in RAMPS:
+			if r.f != f - 1: continue
+			var a := minf(r.low, r.high)
+			var b := maxf(r.low, r.high)
+			var w := ESC_W + 0.15   # WB.rampRect
+			hs.append(R(a, b, r.c - w, r.c + w) if r.axis == "x" else R(r.c - w, r.c + w, a, b))
+		HOLES.append(hs)
+
+func slabHole(f: int, x: float, z: float) -> bool:
+	if f < 0 or f >= HOLES.size(): return false
+	for h in HOLES[f]:
+		if x > h.minX and x < h.maxX and z > h.minZ and z < h.maxZ: return true
+	return false
 
 func _build_galleries() -> void:
 	for ring in [0, 1]:

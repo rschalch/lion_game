@@ -245,6 +245,11 @@ func _build() -> void:
 	var fl := ColorRect.new(); _full(fl); fl.mouse_filter = Control.MOUSE_FILTER_IGNORE; fl.color = FLASH_COLOR; fl.modulate.a = 0.0
 	add_child(fl); el.flash = fl
 
+	# cutscene bars (cinema): under the HUD, so subtitles show on the lower one
+	for id in ["cineTop", "cineBottom"]:
+		var bar := ColorRect.new(); bar.color = Color.BLACK; bar.mouse_filter = Control.MOUSE_FILTER_IGNORE; bar.visible = false
+		add_child(bar); el[id] = bar
+
 	var hud := Control.new(); _full(hud); hud.mouse_filter = Control.MOUSE_FILTER_IGNORE; hud.visible = false
 	add_child(hud); el.hud = hud
 	_buildHud(hud)
@@ -302,6 +307,11 @@ func _buildHud(hud: Control) -> void:
 	sr.add_theme_constant_override("shadow_offset_y", 1); sr.add_theme_constant_override("shadow_offset_x", 0)
 	sr.add_theme_constant_override("shadow_outline_size", 6)
 	el.subsText = sr
+
+	# cutscene: how to skip it (bottom right, on the lower bar)
+	var skip := _label(hud, "SPACE · SKIP", _font("oswald", 500, 1.6), 12, DIM, true)
+	_anchor(skip, 1, 1, -24, -22, Control.GROW_DIRECTION_BEGIN, Control.GROW_DIRECTION_BEGIN)
+	skip.modulate.a = 0.0; el.cineSkip = skip
 
 	# #toast
 	var toast := _label(hud, "", _font("oswald", 600, 1.3), 13, ACCENT, true)
@@ -877,6 +887,14 @@ func toast(text: String) -> void:
 func debug(text: String) -> void:
 	el.debug.text = text
 
+## A cutscene: black bars slide in top and bottom and the play HUD (objective, map, bars,
+## crosshair, prompt) fades out; subtitles and toasts stay. Off: back as it was.
+const CINE_BAR := 0.11    # each bar, as a share of the screen's height
+const CINE_TIME := 0.6
+const CINE_HIDE := ["objective", "pulse", "mapBox", "map", "floor", "crosshair", "bottom", "mode", "cineSkip"]
+var _cine := false
+func cinema(on: bool) -> void: _cine = on
+
 # Subtitles: [speaker, line, seconds]
 func say(lines: Array) -> void:
 	for l in lines: subQueue.append(l)
@@ -951,7 +969,20 @@ func _process(dt: float) -> void:
 	el.flash.visible = el.flash.modulate.a > 0.0
 	# prompt opacity .15 s, danger .25 s, bars width .2 s
 	_anim.promptA = move_toward(_anim.promptA, _anim.promptT, dt / 0.15)
-	el.prompt.modulate.a = _anim.promptA
+	# cutscene bars in, play HUD out
+	_anim.cine = move_toward(_anim.get("cine", 0.0), 1.0 if _cine else 0.0, dt / CINE_TIME)
+	var ck: float = _anim.cine * _anim.cine * (3.0 - 2.0 * _anim.cine)
+	if ck != _anim.get("cineShown", 0.0):
+		_anim.cineShown = ck
+		var vs := get_viewport().get_visible_rect().size
+		var bh := vs.y * CINE_BAR * ck
+		el.cineTop.visible = ck > 0.0; el.cineBottom.visible = ck > 0.0
+		el.cineTop.position = Vector2.ZERO; el.cineTop.size = Vector2(vs.x, bh)
+		el.cineBottom.position = Vector2(0, vs.y - bh); el.cineBottom.size = Vector2(vs.x, bh)
+		for id in CINE_HIDE:
+			if id != "cineSkip": el[id].modulate.a = 1.0 - ck
+		el.cineSkip.modulate.a = ck * 0.55
+	el.prompt.modulate.a = _anim.promptA * (1.0 - ck)
 	_anim.danger += (_anim.dangerT - _anim.danger) * (1.0 - exp(-dt / 0.08))
 	el.danger.modulate.a = _anim.danger
 	el.danger.visible = _anim.danger > 0.002

@@ -13,6 +13,8 @@ music  dread, tension, stalk and chase are made to loop seamlessly (the tail is 
 lion   the AI growls that passed the audition, prepared like the real clips (mono, -1 dBFS peak)
 yell   your shouts (audition/shout, all nine passed): louder than the whispers (-13 LUFS), dry,
        named by the moment they fit (main.gd yell): scared_*, confront_*, calm_*
+fall   your voice in a bad fall (audition/fall, fall_audition.json): fear_* screams as you drop,
+       pain_* cries when you land hurt, crawl_* groans while you crawl (main.gd _fallVoice)
 """
 import os
 import subprocess
@@ -38,6 +40,14 @@ LION = {"ai_growl_hunt": "growl_hunt", "ai_growl_long": "growl_long"}  # out nam
 YELL = {"scared_1": "6_chris_hey_scared", "scared_2": "3_chris_ahh", "scared_3": "4_chris_haah", "scared_4": "7_sfx_hey",
         "confront_1": "2_chris_hey_hey", "confront_2": "8_sfx_yell", "confront_3": "9_sfx_hey_hey",
         "calm_1": "1_chris_hey", "calm_2": "5_chris_oi"}
+
+# out name (assets/audio/voice/fall) -> audition clip (tools/elevenlabs/audition/fall), loudness
+FALL = {"fear_1": ("fear_1_chris_scream", -13), "fear_2": ("fear_2_chris_no", -13), "fear_3": ("fear_3_chris_gasp", -13),
+        "fear_4": ("fear_4_sfx_scream", -13),
+        "pain_1": ("pain_1_chris_agony", -14), "pain_2": ("pain_2_chris_leg", -14), "pain_3": ("pain_3_chris_teeth", -14),
+        "pain_4": ("pain_4_sfx_cry", -14),
+        "crawl_1": ("crawl_1_chris_whimper", -20), "crawl_2": ("crawl_2_chris_comeon", -20),
+        "crawl_3": ("crawl_3_chris_breath", -20), "crawl_4": ("crawl_4_chris_hurts", -20)}
 
 
 def ff(*args):
@@ -109,6 +119,15 @@ def yell():
            "highpass=f=80,afade=t=in:d=0.01,areverse,afade=t=in:d=0.06,areverse,loudnorm=I=-13:TP=-1",
            "-ac", "1", "-b:a", "128k", os.path.join(OUT, "voice/yell", out + ".mp3"))
     print("yell: " + ", ".join(YELL))
+
+
+def fall():
+    os.makedirs(os.path.join(OUT, "voice/fall"), exist_ok=True)
+    for out, (src, lufs) in FALL.items():
+        ff("-i", os.path.join(ROOT, "tools/elevenlabs/audition/fall", src + ".mp3"), "-af",
+           f"highpass=f=80,afade=t=in:d=0.01,areverse,afade=t=in:d=0.08,areverse,loudnorm=I={lufs}:TP=-1",
+           "-ac", "1", "-b:a", "128k", os.path.join(OUT, "voice/fall", out + ".mp3"))
+    print("fall: " + ", ".join(FALL))
 
 
 SFX = os.path.join(ROOT, "tools/elevenlabs/audition/sfx")
@@ -226,5 +245,5 @@ def ui():
 
 
 if __name__ == "__main__":
-    for step in sys.argv[1:] or ["voice", "music", "lion", "yell", "storm", "steps", "ui"]:
-        {"voice": voice, "music": music, "lion": lion, "yell": yell, "storm": storm, "steps": steps, "ui": ui}[step]()
+    for step in sys.argv[1:] or ["voice", "music", "lion", "yell", "fall", "storm", "steps", "ui"]:
+        {"voice": voice, "music": music, "lion": lion, "yell": yell, "fall": fall, "storm": storm, "steps": steps, "ui": ui}[step]()

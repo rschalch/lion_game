@@ -300,6 +300,55 @@ def lunge(t):
         P[leg + "_z"] = P.get(leg + "_z", 0) + (h if t > 0.62 else 0)
     return P
 
+def _claw(t):
+    """the killing blow of a big cat: it comes up off its forelegs, one paw cocked high by its ear, and brings
+    it down and forward with its whole weight, claws out, ripping down what it hits and dragging it back"""
+    z = {"dx": 0, "dy": 0, "dz": -0.6, "pitch": 0, "pel": 0, "ch_p": 0, "ch_y": 0, "ch_r": 0, "nk_y": 0, "nk_p": -1, "hd_r": 0, "hd_p": 0,
+         "RF_x": 0, "RF_y": 0, "RF_z": 0, "RF_flex": 0, "RF_paw": 0, "RF_pyaw": 0, "RF_sz": 0, "RF_sx": 0,
+         "LF_x": 0, "LF_y": 0, "LF_z": 0, "LF_flex": 0, "LF_paw": 0}
+    f = keys((0, z),
+             (0.13, {"dx": -2.5, "dz": -3.6, "pitch": -2, "pel": 4, "nk_p": -5, "hd_p": 6}),
+             (0.13, {"RF_x": 0, "RF_z": 0, "LF_x": 0, "LF_z": 0, "RF_flex": 0, "LF_flex": 0, "RF_paw": 0, "LF_paw": 0, "RF_y": 0}),
+             (0.31, {"dx": -1.0, "dy": 0.8, "dz": -2.6, "pitch": 24, "pel": -4, "ch_p": 4, "ch_y": -10, "ch_r": -6, "nk_y": 8, "nk_p": -22, "hd_r": -5, "hd_p": 0,
+                     "RF_x": 2.0, "RF_y": -5.5, "RF_z": 31.0, "RF_flex": 40, "RF_paw": -30, "RF_sz": 2.0,
+                     "LF_x": 4.0, "LF_y": 1.0, "LF_z": 16.0, "LF_flex": 35, "LF_paw": -25}),
+             (0.41, {"dx": 3.5, "dy": 0.4, "dz": -2.0, "pitch": 17, "pel": -2, "ch_p": 2, "ch_y": 12, "ch_r": 6, "nk_y": -10, "nk_p": -16, "hd_r": 8, "hd_p": 2,
+                     "RF_x": 23.0, "RF_y": 2.5, "RF_z": 26.0, "RF_flex": -20, "RF_paw": -80, "RF_pyaw": 20, "RF_sz": 2.0, "RF_sx": 2.0,
+                     "LF_x": 8.0, "LF_y": 0.0, "LF_z": 10.0, "LF_flex": 10, "LF_paw": -30}),
+             (0.53, {"dx": 4.5, "dy": 0.2, "dz": -3.0, "pitch": 5, "pel": 0, "ch_p": -4, "ch_y": 16, "ch_r": 4, "nk_y": -8, "nk_p": -4, "hd_r": 5, "hd_p": 6,
+                     "RF_x": 20.0, "RF_y": 3.5, "RF_z": 8.0, "RF_flex": 10, "RF_paw": 15, "RF_pyaw": 30, "RF_sz": 0.5, "RF_sx": 1.0,
+                     "LF_x": 6.0, "LF_z": 0.0, "LF_flex": 0, "LF_paw": 0}),
+             (0.68, {"dx": 2.5, "dy": 0, "dz": -2.5, "pitch": 1, "ch_p": -1, "ch_y": 8, "ch_r": 1, "nk_y": -3, "nk_p": -3, "hd_r": 1, "hd_p": 3,
+                     "RF_x": 9.0, "RF_y": 2.0, "RF_z": 0.6, "RF_flex": 22, "RF_paw": 30, "RF_pyaw": 12, "RF_sz": 0, "RF_sx": 0,
+                     "LF_x": 4.5}),
+             (0.80, {"LF_x": 3.0, "LF_z": 1.5, "LF_flex": 14}),
+             (0.92, {"dx": 0.6, "dz": -1.0, "pitch": 0, "ch_y": 2, "LF_x": 0.5, "LF_z": 0, "LF_flex": 0,
+                     "RF_x": 2.5, "RF_y": 0.5, "RF_z": 2.2, "RF_flex": 22, "RF_paw": 12, "RF_pyaw": 0}),
+             (1.1, z))
+    return f(t)
+@clip("claw_r", 1.1, False)
+def claw_r(t): return _claw(t)
+@clip("claw_l", 1.1, False)
+def claw_l(t): return mirror(_claw(t))
+
+@clip("rake", 0.7, True)
+def rake(t):
+    """up on its hind legs against something (bars, a door, the ladder), raking down it with both forepaws in turn"""
+    p = t / 0.7
+    P = {"dx": 1.5, "dz": -3.6 + 0.5 * S(p, 0, 2), "pitch": 52 + 2.5 * S(p, 0.1, 2), "pel": -8, "ch_p": 6, "nk_p": -34, "hd_p": -4,
+         "hd_y": 7 * S(p, 0.1), "hd_r": 5 * S(p, 0.2), "roll": 3.0 * S(p, 0.05), "ch_y": 7.0 * S(p, 0.3), "LH_x": -1.5, "RH_x": -3.0}
+    for leg, sg, off in (("LF", 1, 0.0), ("RF", -1, 0.5)):
+        q = frac(p - off)
+        if q < 0.55:    # claws in, dragged down
+            u = (q / 0.55) ** 0.8
+            x, z, pw, fl = 2.6, 47.0 - 18.0 * u, -95 + 45 * smooth(u * 2.5), 8 + 24 * u
+        else:           # peeled off, thrown back up
+            u = smooth((q - 0.55) / 0.45); b = math.sin(math.pi * u)
+            x, z, pw, fl = 2.6 - 4.5 * b, 29.0 + 18.0 * u, -50 - 45 * u, 32 - 24 * u
+        P[leg + "_x"] = x; P[leg + "_y"] = sg * 1.4; P[leg + "_z"] = z; P[leg + "_paw"] = pw; P[leg + "_flex"] = fl
+        P[leg + "_sz"] = 1.5 * (1 - abs(2 * q - 0.55))
+    return P
+
 MAUL = {"dx": 3.0, "dz": -2.6, "pitch": 28, "nk_p": -32, "hd_p": -8, "ch_p": 4, "pel": -6,
         "LF_x": 11.0, "LF_y": 4.2, "LF_z": 17.5, "LF_flex": 15, "LF_paw": -55, "LF_pyaw": -20,
         "RF_x": 11.0, "RF_y": -4.2, "RF_z": 17.5, "RF_flex": 15, "RF_paw": -55, "RF_pyaw": 20,
@@ -314,13 +363,23 @@ def pounce(t):
              (0.6, MAUL))
     return f(t)
 
-@clip("maul", 0.8, True)
+def _rip(q, lift=6.0, tear=8.0):
+    """one foreleg tearing at the prey, q in 0..1: the paw comes up open, hooks in, rips down and back, goes back for more.
+    -> (x, z, paw, flex) offsets"""
+    if q < 0.28: u = smooth(q / 0.28); return 3.0 * u, lift * u, -22 * u, -8 * u
+    if q < 0.52: u = smooth((q - 0.28) / 0.24); return 3.0 - 8.5 * u, lift - (lift + tear) * u, -22 + 60 * u, -8 + 34 * u
+    u = smooth((q - 0.52) / 0.48); return -5.5 * (1 - u), -tear * (1 - u), 38 * (1 - u), 26 * (1 - u)
+
+@clip("maul", 1.0, True)
 def maul(t):
-    p = t / 0.8
-    return add(MAUL, {"dx": 1.1 * S(p), "pitch": 2.0 * S(p, 0.1), "roll": 2.5 * S(p, 0.2, 2),
-                      "nk_p": 7.0 * S(p, 0.0, 2), "hd_p": -5.0 * S(p, 0.05, 2), "hd_y": 13.0 * S(p, 0, 3), "hd_r": 9.0 * S(p, 0.12, 3), "nk_y": 5.0 * S(p, 0.05, 3),
-                      "LF_z": 2.4 * S(p, 0, 2), "LF_x": 1.6 * S(p, 0.25, 2), "RF_z": -2.4 * S(p, 0, 2), "RF_x": -1.6 * S(p, 0.25, 2),
-                      "LF_paw": 12 * S(p, 0.1, 2), "RF_paw": -12 * S(p, 0.1, 2)})
+    p = t / 1.0
+    P = add(MAUL, {"dx": 1.1 * S(p), "pitch": 2.0 * S(p, 0.1), "roll": 3.5 * S(p, 0.2, 1),
+                   "nk_p": 7.0 * S(p, 0.0, 2), "hd_p": -5.0 * S(p, 0.05, 2), "hd_y": 13.0 * S(p, 0, 3), "hd_r": 9.0 * S(p, 0.12, 3), "nk_y": 5.0 * S(p, 0.05, 3),
+                   "ch_y": 6.0 * S(p, 0.1)})
+    for leg, off in (("LF", 0.0), ("RF", 0.5)):   # the forelegs rip at it in turn
+        x, z, pw, fl = _rip(frac(p - off))
+        P = add(P, {leg + "_x": x, leg + "_z": z, leg + "_paw": pw, leg + "_flex": fl})
+    return P
 
 @clip("feed", 2.4, True)
 def feed(t):
@@ -404,7 +463,7 @@ if REVIEW:
         n = round(CLIPS[name]["len"] * FPS)
         cols = 8
         tiles = []
-        tall = name in ("rear", "pounce", "maul", "lunge")
+        tall = name in ("rear", "rake", "pounce", "maul", "lunge", "claw_l", "claw_r")
         for view, d in (("side", (0.08, 1, 0.05)), ("front", (1, 0.45, 0.12))):
             for i in range(cols):
                 fr = round(i * n / cols) if CLIPS[name]["loop"] else round(i * n / (cols - 1))

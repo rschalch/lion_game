@@ -133,6 +133,30 @@
    "text": "[whispers] ...and that roar. It heard the generators kick in. It's angry now."
   },
   {
+   "id": "you/cut_lock",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers, dread rising] No... the cage. That lock is electric."
+  },
+  {
+   "id": "you/cut_burst",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[gasps, terrified whisper] No. No, no, no!"
+  },
+  {
+   "id": "you/cut_out_1",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers, terrified, voice shaking] It's out. I let it out."
+  },
+  {
+   "id": "you/cut_out_2",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers, terrified] It's loose in here. With me."
+  },
+  {
    "id": "you/door_open",
    "kind": "tts",
    "voice": "iP95p4xoKVk53GoZ742B",
@@ -383,6 +407,60 @@
    "kind": "tts",
    "voice": "iP95p4xoKVk53GoZ742B",
    "text": "[uneasy, calling out softly] The lights are off. Everything's closed. Hello? Anybody?"
+  },
+  {
+   "id": "you/wake_signal",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[frustrated, quiet] Damn, I have no signal..."
+  },
+  {
+   "id": "you/wake_mall",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[realizing, uneasy] Wait. The screen, the seats... I'm still in the cinema. I'm still in the mall."
+  },
+  {
+   "id": "you/wake_dark",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers] I can't see a thing. My phone's on one percent... no light from that."
+  },
+  {
+   "id": "you/wake_torch",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers] There's an outdoor shop right next to the cinema. Flashlights in the window."
+  },
+  {
+   "id": "you/torch_smash",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[breathless] Sorry. Emergency."
+  },
+  {
+   "id": "you/torch_got_1",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[relieved, whispering] Light. Thank God."
+  },
+  {
+   "id": "you/torch_got_2",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers] Batteries don't last forever. Use it when I need it."
+  },
+  {
+   "id": "you/nvg_got_1",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers] Night vision... Now I see it before it sees me."
+  },
+  {
+   "id": "you/nvg_got_2",
+   "kind": "tts",
+   "voice": "iP95p4xoKVk53GoZ742B",
+   "text": "[whispers] No light to give me away, either."
   },
   {
    "id": "you/doors_sealed",

@@ -733,7 +733,8 @@ static func buildPlaza(W: Dictionary, P, B: FloorBuilder, f: int, M: Dictionary,
 
 static func buildStage(W: Dictionary, B: FloorBuilder, M: Dictionary, rng) -> void:
 	# "Wild Nights" show stage under the atrium, with the lion's cage. The lion starts locked in it;
-	# the cage door (W.cage.door) and the bars it tears loose (W.cage.debris) are switched at the escape.
+	# the gate (W.cage.door) is on an electric lock (W.cage.lamp: red, green once it lets go) and main
+	# swings it open at the escape (main._showGate).
 	# a big show cage (24 x 19.2 m) for a ~5.2 m lion (lion_model.gd root scale 1.584), on a stage with
 	# a walkway round it; it fits under the atrium void (36 x 24 m), so it's seen from the galleries
 	const CX := 12.0   # cage half length (x) and half width (z), bar height
@@ -750,41 +751,45 @@ static func buildStage(W: Dictionary, B: FloorBuilder, M: Dictionary, rng) -> vo
 		bars.append([CX, z]); z += 0.3
 	var barGeo := Geo.cylinder(0.035, 0.035, BH, 6)
 	var by := 0.5 + BH / 2
-	# the JS InstancedMesh of static bars: merged into the batches instead (same look, casts shadows)
-	for b in bars: B.geo(barGeo, M.bars, b[0], by, b[1], {"cast": true})
+	# the bars, the top rails and the roof grid: one mesh of their own, not in the floor batches,
+	# so the cage can shudder when the lion throws itself at it (main.updateCageShake)
+	var cageGeo := Geo.new()
+	var at := func(g: Geo, x0: float, y0: float, z0: float) -> void: cageGeo.append_geo(g.transformed(Transform3D(Basis(), Vector3(x0, y0, z0))))
+	for b in bars: at.call(barGeo, b[0], by, b[1])
 	# bars are see-through but solid: you can't walk in, it can't walk out (until it does)
 	var ct := 0.5 + BH + 0.5
 	B.collider(-CX - 0.1, CX + 0.1, -CZ - 0.1, -CZ + 0.1, ct, false); B.collider(-CX - 0.1, CX + 0.1, CZ - 0.1, CZ + 0.1, ct, false)
 	B.collider(CX - 0.1, CX + 0.1, -CZ - 0.1, CZ + 0.1, ct, false)
 	B.collider(-CX - 0.1, -CX + 0.1, -CZ - 0.1, -1.0, ct, false); B.collider(-CX - 0.1, -CX + 0.1, 1.0, CZ + 0.1, ct, false)
 	var doorCol: Dictionary = B.collider(-CX - 0.1, -CX + 0.1, -1.0, 1.0, ct, false)
-	# the cage door: a barred gate on the west side with a padlocked latch
+	# the cage door: a barred gate on the west side, hinged at its north post, with a latch
 	var door := Node3D.new(); door.name = "CageDoor"
 	var dz := -0.9
 	while dz <= 0.91:
 		door.add_child(_mesh(barGeo, M.bars, -CX, by, dz)); dz += 0.3
 	for yy in [0.9, 2.5, 3.9]: door.add_child(_mesh(Geo.box(0.08, 0.08, 1.9), M.bars, -CX, yy, 0))
-	door.add_child(_mesh(Geo.box(0.12, 0.16, 0.1), M.bars, -CX - 0.1, 1.8, 0.74)) # padlock
+	door.add_child(_mesh(Geo.box(0.12, 0.16, 0.1), M.bars, -CX - 0.1, 1.8, 0.74)) # latch
 	B.add(door)
+	# the electric lock on the post beside the latch, with its lamp
+	B.add(_mesh(Geo.box(0.16, 0.34, 0.2), M.metal, -CX - 0.1, 1.8, 1.02))
+	var lockLamp := Mat.basic({"color": 0xff2a1a})
+	B.add(_mesh(Geo.box(0.06, 0.14, 0.14), lockLamp, -CX - 0.2, 1.86, 1.02))
 	var top := 0.5 + BH
-	for zz in [-CZ, CZ]: B.box(0, top, zz, CX * 2 + 0.2, 0.2, 0.2, M.bars, {"collide": false})
-	for xx in [-CX, CX]: B.box(xx, top, 0, 0.2, 0.2, CZ * 2 + 0.2, M.bars, {"collide": false})
+	for zz in [-CZ, CZ]: at.call(Geo.box(CX * 2 + 0.2, 0.2, 0.2), 0, top, zz)
+	for xx in [-CX, CX]: at.call(Geo.box(0.2, 0.2, CZ * 2 + 0.2), xx, top, 0)
 	# an open roof of bars (no plate): from the galleries above you look down through it at the lion
 	var gx := -CX + 1.2
 	while gx < CX - 0.1:
-		B.box(gx, top + 0.05, 0, 0.09, 0.09, CZ * 2, M.bars, {"collide": false}); gx += 1.2
+		at.call(Geo.box(0.09, 0.09, CZ * 2), gx, top + 0.05, 0); gx += 1.2
 	var gz := -CZ + 1.2
 	while gz < CZ - 0.1:
-		B.box(0, top + 0.12, gz, CX * 2, 0.06, 0.06, M.bars, {"collide": false}); gz += 2.4
-	# what's left of the door once it's out: bars torn loose and thrown across the floor
-	var debris := Node3D.new(); debris.name = "CageDebris"; debris.visible = false
-	for i in 3:
-		var bx: float = -CX - 2.8 - rng.next() * 1.5
-		var b := _mesh(barGeo, M.bars, bx, 0.05, -1.2 + i * 1.1)
-		b.rotation = Vector3(PI / 2, 0, rng.next() * PI); debris.add_child(b)
-	B.add(debris)
+		at.call(Geo.box(CX * 2, 0.06, 0.06), 0, top + 0.12, gz); gz += 2.4
+	var cageBars := Node3D.new(); cageBars.name = "CageBars"
+	cageBars.add_child(Geo.set_cast(Geo.mesh_node(cageGeo, M.bars)))
+	B.add(cageBars)
+	for i in 6: rng.next()   # the draws of the torn-off bars that used to lie here: what follows stays where it was
 	# hx, hz: how far its body centre gets inside the bars; ex, ez: where it makes for out of the gate
-	W.cage = {"f": C.GROUND, "x": 0.0, "z": 0.0, "bx": CX, "bz": CZ, "hx": CX - 1.9, "hz": CZ - 1.7, "ex": -CX - 4.2, "ez": 0.0, "door": door, "debris": debris, "col": doorCol}
+	W.cage = {"f": C.GROUND, "x": 0.0, "z": 0.0, "bx": CX, "bz": CZ, "hx": CX - 1.9, "hz": CZ - 1.7, "ex": -CX - 4.2, "ez": 0.0, "door": door, "lamp": lockLamp, "col": doorCol, "bars": cageBars}
 	for i in 8:
 		var r: float = 0.5 + rng.next() * 0.6
 		var hx: float = -(CX + 4) + rng.next() * (CX + 4) * 2

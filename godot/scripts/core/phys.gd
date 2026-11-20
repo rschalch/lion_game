@@ -6,16 +6,25 @@ extends RefCounted
 ## much faster on big floors). Points are Vector3 (y ignored); resolveCircle RETURNS the new point
 ## (Vector3 is a value type in GDScript, so it can't be modified in place like the JS object).
 
+## Balustrades (void edges, escalator sides) are barriers 1.1 m high; anything barred and no taller
+## is a rail you can go over (player.gd vault), walls and glass panes to the ceiling are not.
+const RAIL_TOP := 1.2
+
 static func _near(colliders, minX: float, maxX: float, minZ: float, maxZ: float) -> Array:
 	if colliders is ColliderSet: return colliders.query(minX, maxX, minZ, maxZ)
 	return colliders
 
-static func resolveCircle(p: Vector3, r: float, colliders, minY: float = -1.0, feetY: float = INF) -> Vector3:
+## passTop: barriers no taller than this that you are inside of don't stop you (player.gd: you have
+## gone over a balustrade and are falling through the void it guards, whose barrier covers the whole
+## void, or are dropping onto an escalator over its boxed-in underside).
+static func resolveCircle(p: Vector3, r: float, colliders, minY: float = -1.0, feetY: float = INF, passTop: float = -1.0) -> Vector3:
 	var list := _near(colliders, p.x - r - 1, p.x + r + 1, p.z - r - 1, p.z + r + 1)
 	for _iter in 3:
 		var hit := false
 		for c in list:
 			if c.get("off", false) or (c.top <= minY and not c.get("barrier", false)): continue
+			# (only the one you are over: the void's own rail, not the far side of an escalator's)
+			if c.top <= passTop and c.get("barrier", false) and p.x > c.minX and p.x < c.maxX and p.z > c.minZ and p.z < c.maxZ: continue
 			if c.has("bot") and feetY < c.bot - 0.5: continue
 			if p.x < c.minX - r or p.x > c.maxX + r or p.z < c.minZ - r or p.z > c.maxZ + r: continue
 			var cx := maxf(c.minX, minf(p.x, c.maxX))

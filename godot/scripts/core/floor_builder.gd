@@ -80,12 +80,14 @@ func collider(minX: float, maxX: float, minZ: float, maxZ: float, top: float = 3
 	return c
 
 func floorPlane(r: Dictionary, mat: Material, y: float = 0.0, tile: float = 4.0) -> void:
-	# one piece per chunk (B25), the texture running on across the cuts
+	# one piece per chunk (B25). The texture is laid in world space (u = x, v = -z), not from the
+	# piece's corner: the floor is cut into many rects (footprints, around voids, ramps, the ladder)
+	# and each starting its own grid broke the tiles into strips of odd widths at every cut.
 	for p in chunkTiles(r):
 		var w: float = p.maxX - p.minX
 		var d: float = p.maxZ - p.minZ
 		var g := Geo.plane(w, d).scaleUV(w / tile, d / tile)
-		var off := Vector2((p.minX - r.minX) / tile, (r.maxZ - p.maxZ) / tile)
+		var off := Vector2(fposmod(p.minX / tile, 1.0), fposmod(-p.maxZ / tile, 1.0))
 		if off != Vector2.ZERO:
 			for i in g.uvs.size(): g.uvs[i] += off
 		geo(g, mat, (p.minX + p.maxX) / 2, y, (p.minZ + p.maxZ) / 2, {"rx": -PI / 2, "cast": false})

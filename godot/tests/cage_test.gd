@@ -16,7 +16,7 @@ func run(root: Node, _args: Array):
 	var L = main.lion
 	var c: Dictionary = main.world.cage
 	check(L.cage != null and L.state == Lion.ST.CAGED, "starts locked in the cage (%s)" % L.state)
-	check(c.door.visible and not c.debris.visible and not c.col.get("off", false), "cage door shut")
+	check(main._gate == 0.0 and not main._gateUnlocked and not c.col.get("off", false), "cage door shut and locked")
 	# far away: it paces back and forth inside
 	main.player.reset({"f": c.f, "x": 60.0, "z": 30.0, "yaw": 0.0})
 	var xs: Array = []
@@ -66,13 +66,30 @@ func run(root: Node, _args: Array):
 	print("  player f%d pos %s  lion f%d %s" % [main.player.floor, main.player.pos, L.floor, L.pos])
 	var lunges := 0
 	main.G.step = 2   # the fuse hunt: still dark
+	var moves := {}
+	var through := -INF   # how far its nose got past the bars (> 0: through them)
+	var sk: Skeleton3D = L.gltf.skel if L.gltf != null else null
+	var nb: int = sk.find_bone("FX_Nose") if sk != null else -1
 	for i in 30 * 20:   # 14 s sometimes held only two lunges (random gaps and roars)
 		L.update(1.0 / 30, main.player, main.computeEnv()); main.updatePrologue(1.0 / 30)
+		if L.fury != "": moves[L.fury] = true
+		if nb >= 0:
+			var g: Vector3 = sk.global_transform * sk.get_bone_global_pose(nb).origin
+			through = maxf(through, maxf(absf(g.x - c.x) - c.bx, absf(g.z - c.z) - c.bz))
 		if L.cage == null or c.col.get("off", false): break
-	check(main.G.pro.lunges >= 3, "lunges at the bars when you're close (%d)" % main.G.pro.lunges)
-	check(main.G.pro.stage < 9 and L.cage != null and c.door.visible and not c.col.get("off", false), "in the dark the door holds, however hard it throws itself at it")
+	check(main.G.pro.lunges >= 3, "throws itself at the bars when you're close (%d blows; %s)" % [main.G.pro.lunges, ", ".join(moves.keys())])
+	check(moves.has("slam") and moves.size() >= 2, "slams them, and rears up or swipes through them too")
+	check(nb < 0 or through < 0.05, "its head stays this side of the bars (nose %+.2f m)" % through)
+	main._cageStrike("slam", 1.0)
+	var lean := 0.0
+	for i in 6:
+		main.G.time += 1.0 / 30; main.updateCageShake(1.0 / 30)
+		lean = maxf(lean, Vector2(c.bars.transform.basis.y.x, c.bars.transform.basis.y.z).length())
+	main._cageShake = 0.0; main.updateCageShake(0.0)
+	check(lean > 0.005 and c.bars.transform.basis.y.is_equal_approx(Vector3.UP), "a blow sets the bars swaying, then they stand straight again (lean %.3f)" % lean)
+	check(main.G.pro.stage < 9 and L.cage != null and main._gate == 0.0 and not c.col.get("off", false), "in the dark the door holds, however hard it throws itself at it")
 	main.powerOn()
-	check(main.G.pro.stage == 9 and c.col.get("off", false) and c.debris.visible and not c.door.visible, "the power comes back on: the lock lets go, it's out")
+	check(main.G.pro.stage == 9 and c.col.get("off", false) and main._gate == 1.0 and main._gateUnlocked and not main.cut.active, "the power comes back on: the lock lets go, the gate is open, it's out (no cutscene away from Operations)")
 	main.player.reset({"f": c.f, "x": 80.0, "z": 60.0, "yaw": 0.0})
 	for i in 30 * 6: L.update(1.0 / 30, main.player, main.computeEnv())
 	var gone: bool = L.cage == null and (L.floor != c.f or U.hypot(L.pos.x - c.x, L.pos.z - c.z) > 6)

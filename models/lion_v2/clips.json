@@ -46,13 +46,28 @@
    "loop": false,
    "stride_m": 0.0
   },
+  "claw_r": {
+   "length": 1.1,
+   "loop": false,
+   "stride_m": 0.0
+  },
+  "claw_l": {
+   "length": 1.1,
+   "loop": false,
+   "stride_m": 0.0
+  },
+  "rake": {
+   "length": 0.7,
+   "loop": true,
+   "stride_m": 0.0
+  },
   "pounce": {
    "length": 0.6,
    "loop": false,
    "stride_m": 0.0
   },
   "maul": {
-   "length": 0.8,
+   "length": 1.0,
    "loop": true,
    "stride_m": 0.0
   },

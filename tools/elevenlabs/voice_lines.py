@@ -71,6 +71,11 @@ you("fuses_1", "1 of 3. Need 2 more.", "One of three. Need two more.")
 you("fuses_2", "2 of 3. Need 1 more.", "Two of three. Need one more.")
 you("power_1", "Power's back! The console is fully online.", tag="[whispers, relieved]")
 you("power_2", "…and that roar. It heard the generators kick in. It's angry now.")
+# the power-on cutscene (power_cut.gd): you watch the cage open on the security monitor
+you("cut_lock", "No… the cage. That lock is <b>electric</b>.", "No... the cage. That lock is electric.", tag="[whispers, dread rising]")
+you("cut_burst", "No. No, no, no—", "No. No, no, no!", tag="[gasps, terrified whisper]")
+you("cut_out_1", "It's out. I let it <b>out</b>.", "It's out. I let it out.", tag="[whispers, terrified, voice shaking]")
+you("cut_out_2", "It's loose in here. With me.", tag="[whispers, terrified]")
 you("door_open", "Green light. The bolt slides back.")
 you("radio_call", "I'm trapped inside the Halvorsen Galleria. Everything's locked. There's a lion loose in here. A real lion.",
     tag="[whispers urgently, scared]")

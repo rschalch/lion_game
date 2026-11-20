@@ -12,14 +12,14 @@ TEST     = $(GODOT) --headless --path $(PROJECT) res://tests/runner.tscn --
 SHOT     = $(GODOT) --audio-driver Dummy --path $(PROJECT) res://tests/runner.tscn --
 
 # headless suites that `make test` runs, in order (screenshot and measuring tools: godot/tests/tools)
-TESTS ?= core lion lion_face audio cage bugs bugs2 bugs3 puzzle_logic puzzle_ui save world_parts nav models game lockdoor hunger circle yell prologue parking weather \
+TESTS ?= core lion lion_face audio cage bugs bugs2 bugs3 fall puzzle_logic puzzle_ui save world_parts nav models game lockdoor hunger circle yell prologue cutscene parking weather \
          player city cpu hud settings textures world menu perf bake
 
 LION_V2  := models/lion_v2
 LION_BLEND := $(LION_V2)/lion_v2_master.blend
 
 .DEFAULT_GOAL := help
-.PHONY: help play editor web bake test test-% shots lion-shots lion-model lion-anim lion-export lion models clean-shots
+.PHONY: help play editor web bake test test-% shots cutscene-shots lion-shots lion-model lion-anim lion-export lion models clean-shots
 
 help: ## show this list
 	@grep -E '^[a-zA-Z_%-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*## "}{printf "  make %-14s %s\n", $$1, $$2}'
@@ -58,6 +58,11 @@ shots: ## windowed, muted screenshots of the lion poses and the cage (OUT=dir, d
 	@mkdir -p $(OUT)
 	$(SHOT) res://tests/tools/lion_v2_shot.gd $(OUT)
 	$(SHOT) res://tests/tools/cage_shot.gd $(OUT)
+	@echo "shots in $(OUT)"
+
+cutscene-shots: ## windowed, muted: a frame of each beat of the power-on cutscene, and the security monitor's picture
+	@mkdir -p $(OUT)
+	$(SHOT) res://tests/tools/cutscene_shot.gd $(OUT)
 	@echo "shots in $(OUT)"
 
 lion-shots: ## only the lion pose sheet (POSES=kill,roar to pick)

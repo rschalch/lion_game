@@ -77,7 +77,7 @@ func run(root: Node, _args: Array):
 	_check(main.player.cans == 5 and main.player.meat == 1 and is_equal_approx(main.player.battery, 0.42), "your inventory")
 	_check(ln.cage == null and ln.floor == 6 and absf(ln.pos.x - 120.0) < 0.01, "lion loose where it was")
 	_check(is_equal_approx(ln.hunger, 0.93) and is_equal_approx(ln.aggression, 0.71) and is_equal_approx(ln.sated, 0.2) and ln.knows, "lion hunger %.2f anger %.2f" % [ln.hunger, ln.aggression])
-	_check(main.world.cage.col.off and not main.world.cage.door.visible, "cage broken open")
+	_check(main.world.cage.col.off and main._gate == 1.0 and main._gateUnlocked, "cage gate open")
 	_check(shutter.broken and shutter.collider.off, "forced shutter stays open")
 	_check(main.world.litFloors[3], "lit floor")
 	_check(main.pickups.size() == nPick and not main.pickups.any(func(p): return p.x == taken.x and p.z == taken.z and p.type == "battery"), "pickups (%d)" % main.pickups.size())

@@ -509,7 +509,8 @@ static func floorTexture(tint: Array = [150, 146, 140]) -> Texture2D:
 	var g := Canvas.new(512, 512, rgba(r0 + 8, g0 + 8, b0 + 8))
 	for ty in 2:
 		for tx in 2:
-			var v0 := floorf(randf() * 16)
+			# near-even tiles: the 2x2 patch repeats, so bigger shade steps read as stripes/checkers
+			var v0 := floorf(randf() * 4)
 			g.rect(tx * 256, ty * 256, 256, 256, rgba(r0 + v0, g0 + v0, b0 + v0))
 			for i in 1400:
 				var v := floorf(randf() * 50 - 25)
@@ -672,7 +673,7 @@ static func marbleTexture(tint: Array = [210, 204, 194]) -> Texture2D:
 	var g := Canvas.new(1024, 1024, rgba(r0, g0, b0))
 	for ty in 2:
 		for tx in 2:
-			var v := floorf(randf() * 14 - 7)
+			var v := floorf(randf() * 4 - 2)   # near-even slabs (see floorTexture)
 			g.rect(tx * 512, ty * 512, 512, 512, rgba(r0 + v, g0 + v, b0 + v))
 			# veins
 			for k in 7:

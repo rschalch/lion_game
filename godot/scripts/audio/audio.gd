@@ -753,6 +753,19 @@ func yell(name: String) -> float:
 	_route(s, null, VOICE_GAIN.you, 0.0, 0.0, 1.0, "Voice")
 	return s.get_length()
 
+## Your voice in a bad fall (main.gd _fallVoice): a clip from assets/audio/voice/fall/ (made by
+## tools/elevenlabs/post.py fall): fear_* as you drop, pain_* on a hurt landing, crawl_* groans.
+## In your head like your yell. Returns the playing voice (to cut a scream short on impact) or null.
+func fallVoice(name: String, gain := 1.0) -> Voice:
+	if not ctx: return null
+	var path := VOICE_DIR + "fall/%s.mp3" % name
+	if not ResourceLoader.exists(path): return null
+	return _route(load(path), null, VOICE_GAIN.you * gain, 0.0, 0.0, 1.0, "Voice")
+
+## Cut a voice short (a scream as you hit the floor).
+func cut(v: Voice, fade := 0.06) -> void:
+	if v and not v.dead: v.fadeT = currentTime; v.endT = currentTime + fade
+
 func stopSpeech() -> void:
 	if _speech and not _speech.dead:
 		_speech.fadeT = currentTime; _speech.endT = currentTime + 0.12

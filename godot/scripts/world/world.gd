@@ -287,7 +287,8 @@ static func buildFloor(W: Dictionary, f: int, M: Dictionary, rng, edges: Array) 
 		var fr: Dictionary = C.FOOTPRINT[i]
 		var kind: String = C.FOOTPRINT_KIND[i]
 		var mat: Material = M.marble if kind == "plaza" else (M.marbleWarm if kind in ["court", "corner", "link"] else M.floorL[lv])
-		var tile := 4.0 if mat == M.floorL[lv] else 8.0
+		var tile := 4.0   # both textures are 2 x 2 tiles: 2 m squares everywhere, on the world grid
+		                  # (every footprint edge is on an even metre, so whole tiles meet the walls)
 		for r in WB.rectMinus(fr, holes):
 			slab(W, f, r, M)
 			B.floorPlane(r, mat, 0.002, tile)

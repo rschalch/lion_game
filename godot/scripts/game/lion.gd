@@ -44,7 +44,6 @@ var eyeShine := 0.0
 var dormant := false
 var cage = null # while locked in the show cage: {f, x, z, hx, hz, ex, ez}; see cageIn() / breakOut()
 var paceDir := 1.0
-var lungeT := 0.0
 var trail: Array = []
 var trailT := 0.0
 var sniffT := 4.0
@@ -97,6 +96,9 @@ var _startleNext := false   # the next MENACE starts as a startled stand-off (it
 var lad: Dictionary = {}
 var rear := 0.0
 var rearS := 0.0
+var raking := false        # reared against something and clawing down it (the rake clip instead of rear)
+var rakeS := 0.0
+var killClaw := ""          # the kill from arm's length: no leap, it strikes you down with this claw clip
 var fz = null
 var hopY := 0.0
 var walkY := 0.0
@@ -128,6 +130,16 @@ const LEAP_RANGE := 6.5     # how far out a charging lion springs from (metres)
 const MEZZ_DY := 2.2        # higher than this above it you're on a level of your own (a mezzanine), not on furniture
 var cageRoarT := 2.0        # caged, with you right there: time to its next roar at you
 var flashT := 0.0           # caged: seconds left of 'that light is on me' (from any floor)
+# caged, with you right at the bars: it goes for you through them (_cageFury)
+var fury := ""              # the move under way: "slam" (throws itself at the bars), "rear" (up on
+                            # its hind legs, raking down them), "claw" (overhead blows, claws dragged
+                            # down them), "swipe" (paws through, at you)
+var furyT := 0.0            # seconds into the move
+var furyHits := 0           # blows of this move that have landed
+var furySwipes := 0         # swipes left in this volley
+var furyGap := 0.0          # breath before the next move
+var furyN := 0              # moves since it got to you at the bars (the first one is always a slam)
+var slamPush := 0.0         # how far past its usual reach it surges into the bars (metres)
 var fleeMax := 0.0         # > 0: a flee that gives up after this many seconds and goes back on the prowl
 # Going to see what something is, it walks; the more curious it is, the quicker the pace, up to a
 # brisk trot. It never runs for curiosity: it only runs to attack (charge, lunge, ladder dash).
@@ -149,7 +161,7 @@ var gaitPh := 0.0
 var idleT := 0.0
 var killW := 0.0
 var feedW := 0.0
-var act := ""      # one-shot clip playing over the rest: roar, swipe_l, swipe_r, lunge
+var act := ""      # one-shot clip playing over the rest: roar, swipe_l, swipe_r, claw_l, claw_r, lunge
 var actT := 0.0
 var lookS := 0.0
 var lookPitchS := 0.0
@@ -259,7 +271,7 @@ func roarCall(power: float = 1.0, grunts: bool = true) -> void:
 func _mood() -> int:
 	var st := state
 	if st == ST.CHARGE or st == ST.KILL or st == ST.FRENZY: return AudioEngine.MOOD_RAGE
-	if act == "lunge" or act == "swipe_l" or act == "swipe_r": return AudioEngine.MOOD_RAGE
+	if _striking(): return AudioEngine.MOOD_RAGE
 	var seen: bool = player != null and player.floor == floor
 	var close: bool = seen and dist < 6.0
 	if st == ST.CAGED:
@@ -936,7 +948,7 @@ func _scent(dt: float, p, same: bool, d: float) -> void:
 	smell = 0
 	if dormant or trav != null or state in [ST.KILL, ST.FLEE, ST.RELOCATE]: return
 	# smell + breathing: ~10 m (the meat in its jaws masks your scent while it eats)
-	var range_ := (10 + 3 * hunger + 2 * aggression) * (0.5 if state == ST.FEED else 1.0)
+	var range_ := (10 + 3 * hunger + 2 * aggression) * (0.5 if state == ST.FEED else 1.0) * (BLOOD.near if _bleeding(p) else 1.0)
 	# through a wall or a shut door your scent is fainter
 	if same and d < range_ and _wallBetween(pos.x, pos.z, p.pos.x, p.pos.z, p.lift): range_ *= 0.6
 	if same and d < range_:
@@ -966,7 +978,7 @@ func _scent(dt: float, p, same: bool, d: float) -> void:
 	if (state == ST.WANDER or state == ST.SEARCH) and stateTime > 2:
 		for i in range(trail.size() - 1, -1, -1):
 			var q: Dictionary = trail[i]
-			if t - q.t > 50 + 40 * hunger: break
+			if t - q.t > (50 + 40 * hunger) * (2.0 if _bleeding(p) else 1.0): break
 			if q.f == floor and U.hypot(q.x - pos.x, q.z - pos.z) < 2.5:
 				var newer: Array = trail.slice(i).filter(func(r): return r.f == floor)
 				var tgt: Dictionary = newer[mini(newer.size() - 1, 4)]
@@ -990,6 +1002,7 @@ func farScentRange(p, same: bool) -> float:
 	# lions hunt by eye and ear; a cat's nose is no dog's: a faint waft from 25-50 m at most
 	var r := 25.0 + 15.0 * hunger + 10.0 * aggression
 	if p.speed > 3.0: r *= 1.15 # running hard, sweating: a stronger smell
+	if _bleeding(p): r *= BLOOD.far # bleeding after a fall: blood carries much further
 	if not same: r *= 0.6 if p.floor > floor else 0.4
 	return r
 
@@ -1007,11 +1020,12 @@ func _farScent(dt: float, p, same: bool, d: float) -> void:
 	if same and _wallBetween(pos.x, pos.z, p.pos.x, p.pos.z, p.lift): r *= 0.6
 	if dd > r: return
 	var k := 1.0 - dd / r
-	if randf() > 0.25 + 0.5 * k: return # it catches a waft now and then, more often up close
-	var err := clampf(dd * 0.2, 4.0, 14.0) * (1.0 - 0.4 * k)
+	var blood := _bleeding(p)
+	if not blood and randf() > 0.25 + 0.5 * k: return # it catches a waft now and then, more often up close
+	var err := clampf(dd * 0.2, 4.0, 14.0) * (1.0 - 0.4 * k) * (0.4 if blood else 1.0)
 	# a smell drifting down (or up) a well: it can't tell it comes from another floor, and mostly
 	# goes nosing about its own floor under (or over) you
-	var gf: int = p.floor if same or randf() < 0.3 else floor
+	var gf: int = p.floor if same or blood or randf() < 0.3 else floor
 	var g = navs[gf].randomPointNear(p.pos.x + U.rand(-err, err), p.pos.z + U.rand(-err, err), 3)
 	if g == null: return
 	farGoal = {"f": gf, "x": g.x, "z": g.z, "k": k}
@@ -1019,7 +1033,38 @@ func _farScent(dt: float, p, same: bool, d: float) -> void:
 	airSniffT = U.rand(1.6, 2.6); sniffT = 0.0
 	path = null; route = []
 	awareness = maxf(awareness, 0.15 + 0.15 * k) # it doesn't know it's you yet: something to look into
-	farCool = U.rand(14.0, 24.0) * (1.0 - 0.4 * hunger)
+	farCool = U.rand(14.0, 24.0) * (1.0 - 0.4 * hunger) * (0.3 if blood else 1.0)
+	if blood: awareness = maxf(awareness, 0.4)
+
+## Blood. A bad fall (player.gd FALL) leaves you bleeding while you crawl: your scent carries
+## `far` times further and close up `near` times, the trail stays fresh twice as long, and every
+## waft is a sure bearing on your own floor. The moment you land, the smell of fresh blood reaches
+## it from up to `waft` metres away (a floor or two between you halves that): it stops what it's
+## doing, scents the air and comes for you.
+const BLOOD := {"far": 2.5, "near": 1.8, "waft": 140.0}
+static func _bleeding(p) -> bool: return (p.get("injured", 0.0) if p is Dictionary else p.injured) > 0
+func bloodWaft(p) -> void:
+	if dormant or cage != null or trav != null or state in [ST.KILL, ST.FLEE, ST.RELOCATE, ST.STALK, ST.CHARGE]: return
+	var df := absi(p.floor - floor)
+	if df > 2 or (p.floor == C.ROOF and not allowRoof): return
+	var dd := U.hypot(p.pos.x - pos.x, p.pos.z - pos.z)
+	var r: float = BLOOD.waft * (1.0 if df == 0 else 0.5)
+	if dd > r: return
+	var k := 1.0 - dd / r
+	var g = navs[p.floor].randomPointNear(p.pos.x + U.rand(-3, 3), p.pos.z + U.rand(-3, 3), 3)
+	if g == null: g = {"x": p.pos.x, "z": p.pos.z}
+	awareness = maxf(awareness, 0.5 + 0.3 * k)
+	farCool = 6.0
+	if not _scentable():
+		# busy (looking into something, eating): it drops that and goes straight for the blood
+		airSniffT = 0.0; farGoal = null
+		setState(ST.INVESTIGATE); investigate = {"f": p.floor, "x": g.x, "z": g.z}; goTo(investigate)
+		_curious(0.6 + 0.4 * k)
+		return
+	farGoal = {"f": p.floor, "x": g.x, "z": g.z, "k": maxf(0.6, k)}
+	airDir = atan2(p.pos.x - pos.x, p.pos.z - pos.z)
+	airSniffT = U.rand(0.9, 1.4); sniffT = 0.0
+	path = null; route = []
 
 ## Nose up into the air, turning to the smell, then off it goes.
 func _airSniff(dt: float) -> void:
@@ -1120,6 +1165,7 @@ func _ladder(dt: float, sm: float, p, v: float, d: float) -> void:
 	if ph < 0.3: rear = ph / 0.3
 	elif ph < 0.75: rear = 1
 	else: rear = maxf(0.15, 1 - (ph - 0.75) / 0.25)
+	raking = ph > 0.3 and ph < 0.75
 	Lr.sndT -= dt
 	if ph > 0.3 and ph < 0.75 and Lr.sndT <= 0:
 		Lr.sndT = 0.35
@@ -1132,7 +1178,7 @@ func _ladder(dt: float, sm: float, p, v: float, d: float) -> void:
 		if Lr.has("door"): _hook("onBatter", [Lr.door])
 		if Lr.tries == 1 or Lr.tries == 3: _snarl(0.95); jawT = 1.2
 		if Lr.tries >= 3 + (1 if randf() < 0.5 else 0):
-			rear = 0; roarCall(1.25, false)
+			rear = 0; raking = false; roarCall(1.25, false)
 			setState(ST.FRENZY)
 
 ## You shut yourself in behind a locked door (restroom, storeroom). If it was after you on this floor
@@ -1432,7 +1478,9 @@ func _menace(dt: float, sm: float, p, v: float, d: float, env: Dictionary) -> vo
 		M.growlT -= dt
 		if M.growlT <= 0 and roarPose <= 0:
 			M.growlT = U.rand(0.9, 1.5)
-			if randf() < 0.6: _snarl(0.9); jawT = 1.2
+			if randf() < 0.6:
+				_snarl(0.9); jawT = 1.2
+				if act == "": _play("claw_r" if randf() < 0.5 else "claw_l")   # a warning blow at the air between you
 			else: _growl(0.85, U.rand(1.0, 1.6)); jawT = 1.0
 		if M.startle <= 0: _standOffEnd(p, env)
 		return
@@ -1454,10 +1502,10 @@ func _menace(dt: float, sm: float, p, v: float, d: float, env: Dictionary) -> vo
 		# a bluff: it brakes in time to stop short at ~3.6 m (braking from a run takes ~v²/28 m), never sliding into reach
 		if d > 3.6 + curSpeed * curSpeed / 28.0: path = [{"x": p.pos.x, "z": p.pos.z}]; route = []; follow(dt, 6.5 * sm * _wind(), 8)
 		else: curSpeed = U.approach(curSpeed, 0, dt * 14)
-		if M.lunge <= 0: M.lunge = 0.0; _snarl(1.0, AudioEngine.MOOD_RAGE); jawT = 1.3; M.growlT = 2.0; _play("swipe_r" if randf() < 0.5 else "swipe_l")
+		if M.lunge <= 0: M.lunge = 0.0; _snarl(1.0, AudioEngine.MOOD_RAGE); jawT = 1.3; M.growlT = 2.0; _play(("claw_" if randf() < 0.9 else "swipe_") + ("r" if randf() < 0.5 else "l"))
 		return
 	M.lungeT -= dt
-	if M.lungeT <= 0 and d > 4.5 and d < 9: M.lunge = 0.55; M.lungeT = U.rand(3.5, 6); return
+	if M.lungeT <= 0 and d > 4.5 and d < 9: M.lunge = 0.55; M.lungeT = U.rand(2.5, 4.5); return
 	# circle: aim for a point on the ring a little ahead of the current angle
 	var ang: float = atan2(pos.z - p.pos.z, pos.x - p.pos.x) + M.dir * 0.55
 	var tx: float = p.pos.x + cos(ang) * M.r
@@ -1552,7 +1600,8 @@ func _startLeap() -> void:
 	var P = player
 	leapGather = LEAP_GATHER * (1.0 - clampf((curSpeed - 1.0) / 3.0, 0, 1))
 	var v0 := maxf(6.5, curSpeed) # it keeps the speed of its run through the air
-	leapFrom = pos; leapTo = pos; leapY = 0.0; curSpeed = 0.0
+	var run := curSpeed
+	leapFrom = pos; leapTo = pos; leapY = 0.0; curSpeed = 0.0; killClaw = ""
 	if P == null: leapDur = 0.35; leapH = 0.3; return
 	var dir := Vector3(P.pos.x - pos.x, 0, P.pos.z - pos.z)
 	var dd := dir.length()
@@ -1561,8 +1610,11 @@ func _startLeap() -> void:
 		heading = atan2(dir.x, dir.z)
 		var travel := maxf(0.0, dd - ((headReach if headReach > 0 else 1.87) - 0.15))
 		leapTo = pos + dir * travel
+		# close in (walking up, or the last strides of a run): no leap, it rears and claws you down
+		if travel < CLAW_KILL and rig != null and rig.has("claw_r"):
+			killClaw = "claw_r" if randf() < 0.5 else "claw_l"; leapGather = 0.0
 		leapDur = clampf(travel / v0, 0.32, 0.7)
-		leapH = clampf(0.3 + 0.12 * travel, 0.3, 0.8)
+		leapH = 0.0 if killClaw != "" else clampf(0.3 + 0.12 * travel, 0.3, 0.8)
 	else: leapDur = 0.32; leapH = 0.3
 
 func _leapStep() -> void:
@@ -1573,14 +1625,23 @@ func _leapStep() -> void:
 		pos = leapFrom.lerp(leapTo, u); leapY = leapH * 4.0 * u * (1.0 - u)
 	else: pos = leapTo; leapY = 0.0
 
-## pounce clip: 0 stand, 0.15 crouched, 0.40 in the air, 0.60 landed on the prey; then the maul loop
-func _killClip() -> Array:
+const CLAW_KILL := 2.4   # the kill from this close (metres still to cover) is a claw blow, not a leap
+## The kill, as clip layers [[clip, time, weight], ...]. pounce: 0 stand, 0.15 crouched, 0.40 in the
+## air, 0.60 landed on the prey; or, from arm's length, the claw blow (up at 0.31, down on you at
+## 0.53); then the maul loop, forelegs ripping.
+func _killLayers() -> Array:
 	var kt := stateTime
-	if kt < leapGather: return ["pounce", 0.15 * kt / leapGather]
-	if kt < leapGather + leapDur: return ["pounce", 0.15 + 0.25 * (kt - leapGather) / leapDur]
+	if killClaw != "":
+		var kc := clampf((kt - 0.5) / 0.2, 0.0, 1.0)
+		return [[killClaw, minf(kt + 0.1, 0.6), 1.0 - kc], ["maul", maxf(0.0, kt - 0.5), kc]]
+	if kt < leapGather: return [["pounce", 0.15 * kt / leapGather, 1.0]]
+	if kt < leapGather + leapDur: return [["pounce", 0.15 + 0.25 * (kt - leapGather) / leapDur, 1.0]]
 	var after := kt - leapGather - leapDur
-	if after < 0.2: return ["pounce", 0.40 + after]
-	return ["maul", after - 0.2]
+	if after < 0.2: return [["pounce", 0.40 + after, 1.0]]
+	var k := clampf((after - 0.2) / 0.15, 0.0, 1.0)
+	return [["pounce", 0.6, 1.0 - k], ["maul", after - 0.2, k]]
+
+func _striking() -> bool: return act in ["swipe_l", "swipe_r", "claw_l", "claw_r", "lunge"]
 
 func flee(target: Dictionary, maxT: float = 0.0) -> void: setState(ST.FLEE); fleeMax = maxT; goTo(target)
 
@@ -1588,14 +1649,30 @@ func flee(target: Dictionary, maxT: float = 0.0) -> void: setState(ST.FLEE); fle
 ## Locks it in the show cage: it paces the bars, and when you come near it stops, stares and snarls.
 func cageIn(c: Dictionary) -> void:
 	reset({"f": c.f, "x": c.x, "z": c.z})
-	cage = c.duplicate(); cage.erase("out")
+	cage = c.duplicate(); cage.erase("out"); cage.erase("ajar")
 	dormant = false; heading = PI / 2; setState(ST.CAGED)
-	roarT = U.rand(20, 35); growlT = 2; lungeT = 0; cageRoarT = 1.5; flashT = 0.0
+	roarT = U.rand(20, 35); growlT = 2; cageRoarT = 1.5; flashT = 0.0
+	_furyStop(); furyN = 0; slamPush = 0.0; rear = 0.0
 
 ## The door gives: it bursts out through the gate and bolts for `away` (then the normal hunt).
 func breakOut(away: Dictionary) -> void:
 	if cage == null: return
+	_furyStop(); rear = 0.0
 	cage.out = true; cage.away = away; jawT = 2.6; roarPose = 2.8
+
+## The power-on cutscene's mark (main.cut): mid-cage, pacing toward the gate end, so it is near the
+## gate when the lock goes. Nobody can see the cage when this is called.
+func cageMark() -> void:
+	if cage == null or cage.get("out", false): return
+	_furyStop(); rear = 0.0; slamPush = 0.0
+	pos.x = cage.x - cage.bx + 12.5; pos.z = cage.z + 1.4
+	heading = -PI / 2; visYaw = heading; visYawV = 0.0; bendS = 0.0
+	paceDir = -1; curSpeed = 1.5
+	growlT = maxf(growlT, 6.0); roarT = maxf(roarT, 20.0)
+
+## The gate comes off its lock and drifts open a hand's width (main.cageUnlock).
+func cageAjar() -> void:
+	if cage != null: cage.ajar = true
 
 const CAGE_SEE := 16.0   # caged, it notices you this close (measured from it; the cage is 24 x 19.2 m)
 func _caged(dt: float, p, env := {}) -> void:
@@ -1608,7 +1685,7 @@ func _caged(dt: float, p, env := {}) -> void:
 	dist = d if same else d + absf(p.pos.y - pos.y) * 2
 	vis = 0
 	audio.lionOccl = minf(1, absi(p.floor - floor) * 0.4 + (0.15 if dist > 60 else 0.0))
-	lungeT -= dt; roarT -= dt; growlT -= dt
+	roarT -= dt; growlT -= dt
 	# your flashlight on it, even from a balcony above: it knows you're there and turns on you
 	if env.get("flashOnLion", false) and not c.get("out", false):
 		if flashT <= 0 and not (same and d < CAGE_SEE): # caught in the beam: it looks up at it first
@@ -1617,7 +1694,20 @@ func _caged(dt: float, p, env := {}) -> void:
 	else: flashT = maxf(0.0, flashT - dt)
 	var lo := Vector2(c.x - c.hx, c.z - c.hz)
 	var hi := Vector2(c.x + c.hx, c.z + c.hz)
-	if c.get("out", false):
+	furyGap -= dt
+	var spot := _barSpot(p, c)   # where it stands at the bars, face to face with you
+	var edge := false            # you're right at the bars and so is it
+	if not c.get("out", false) and same and d < CAGE_SEE:
+		edge = d < CAGE_EDGE and U.hypot(spot.x - pos.x, spot.y - pos.z) < 0.9
+	if fury != "" or (edge and furyGap <= 0 and roarPose <= 0 and act == ""):
+		if fury == "": _furyStart()
+		_cageFury(dt, p, dx, dz, edge)
+	else:
+		if not edge: furyN = 0
+		slamPush = U.approach(slamPush, 0.0, dt * 1.5)
+		rear = U.approach(rear, 0.0, dt * 4)
+	if fury != "": pass   # its moves at the bars drive it (and its voice) this frame
+	elif c.get("out", false):
 		# out through the gate at a full gallop, then off into the mall
 		turnToward(atan2(c.ex - pos.x, c.ez - pos.z), dt, 9)
 		curSpeed = U.approach(curSpeed, 7.5, dt * 12); posture = U.approach(posture, 0.2, dt * 3)
@@ -1644,6 +1734,18 @@ func _caged(dt: float, p, env := {}) -> void:
 				# nobody in sight: a short bolt for the dark, then it starts hunting
 				flee(c.away, 15.0)
 				if path == null and route.is_empty(): setState(ST.WANDER)
+	elif c.get("ajar", false):
+		# the gate is off its lock: it stops pacing, turns, and comes up to it low, a step at a time,
+		# then holds there, gathered to spring
+		var gx: float = c.x - c.bx
+		var sx: float = gx + NOSE_REACH + 1.5
+		if U.hypot(sx - pos.x, c.z - pos.z) > 0.4:
+			var off := absf(turnToward(atan2(sx - pos.x, c.z - pos.z), dt, 4))
+			curSpeed = U.approach(curSpeed, 2.1 if off < 0.5 else 0.2, dt * 5); posture = U.approach(posture, 0.6, dt * 2)
+		else:
+			turnToward(atan2(gx - pos.x, c.z - pos.z), dt, 5)
+			curSpeed = U.approach(curSpeed, 0.0, dt * 8); posture = U.approach(posture, 1.0, dt * 2.5)
+		if growlT <= 0: growlT = U.rand(2.5, 4.0); _growl(0.7, 1.6); jawT = 0.8
 	elif flashT > 0 and lightLookT > 0 and not (same and d < CAGE_SEE):
 		lightLookT -= dt
 		turnToward(atan2(dx, dz), dt, 1.5)
@@ -1652,8 +1754,8 @@ func _caged(dt: float, p, env := {}) -> void:
 		# it has seen you: stops pacing and goes to the bars nearest you; it knows they're there, so
 		# it doesn't walk into them: it holds there, crouched to spring, eyes locked on you, roaring
 		knows = true
-		var tx := clampf(p.pos.x, lo.x + 0.25, hi.x - 0.25)
-		var tz := clampf(p.pos.z, lo.y + 0.25, hi.y - 0.25)
+		var tx := spot.x
+		var tz := spot.y
 		var atBars := U.hypot(tx - pos.x, tz - pos.z) < 0.5
 		if not atBars:
 			var off := absf(turnToward(atan2(tx - pos.x, tz - pos.z), dt, 5))
@@ -1669,12 +1771,9 @@ func _caged(dt: float, p, env := {}) -> void:
 			growlT = U.rand(1.6, 3.2)
 			if randf() < 0.5: _snarl(0.8); jawT = 1.0
 			else: _growl(0.75, 1.4); jawT = 0.9
-		if same and atBars and d < 3.8 and lungeT <= 0 and roarPose <= 0: # too close: it strikes at the bars
-			lungeT = U.rand(2.4, 3.4); _snarl(1.05, AudioEngine.MOOD_RAGE); jawT = 1.3; _play("lunge")
-			_hook("onCageLunge", [d])
 	else:
 		# pacing the length of the cage, turning at the bars, back and forth, back and forth
-		var tx: float = c.x + paceDir * c.hx
+		var tx: float = c.x + paceDir * minf(c.hx, c.bx - NOSE_GAP - NOSE_REACH)
 		var want := atan2(tx - pos.x, c.z + sin(t * 0.3) * c.hz * 0.5 - pos.z)
 		var off := absf(turnToward(want, dt, 3))
 		curSpeed = U.approach(curSpeed, 1.5 if off < 0.5 else 0.3, dt * 3); posture = U.approach(posture, 0.15, dt)
@@ -1691,17 +1790,137 @@ func _caged(dt: float, p, env := {}) -> void:
 				if randf() < 0.7: _growl(0.7, U.rand(1.4, 2.4)); jawT = 0.8
 				else: _snarl(0.75); jawT = 1.0
 		elif growlT <= 0 and dist < 40: growlT = U.rand(4, 8); _growl(0.4, 1.0)
-	if roarT <= 0 and c.get("out") != true:
+	if roarT <= 0 and c.get("out") != true and not c.get("ajar", false) and fury == "":
 		roarT = U.rand(28, 50) * (1 - 0.4 * aggression); _roar(1.1, true); jawT = 2.6; roarPose = 2.8
 	var was := pos
 	pos.x = clampf(pos.x + sin(heading) * curSpeed * dt, lo.x, hi.x)
 	pos.z = clampf(pos.z + cos(heading) * curSpeed * dt, lo.y, hi.y)
+	if not c.get("out", false):
+		# and its head stays this side of the bars: its nose stops short of them (touches them in a slam)
+		var reach := NOSE_REACH - REAR_IN * rearS * rearS   # the head comes back slowly at first (it pivots on the hind feet)
+		var nose := Vector2(pos.x - c.x + sin(heading) * reach, pos.z - c.z + cos(heading) * reach)
+		var room := Vector2(c.bx, c.bz) - Vector2(NOSE_GAP - slamPush, NOSE_GAP - slamPush)
+		pos.x -= nose.x - clampf(nose.x, -room.x, room.x)
+		pos.z -= nose.y - clampf(nose.y, -room.y, room.y)
 	# against the bars it can't go on: the legs stop too (no walking on the spot)
 	var moved := Vector2(pos.x - was.x, pos.z - was.z).length()
 	if dt > 0 and moved < curSpeed * dt * 0.6: curSpeed = moved / dt
 	_hop(dt, p, false, d)
 	_ambient(dt, p)
 	_animate(dt, p)
+
+const CAGE_EDGE := 5.0    # it at the bars and you this close (you're right at them): it goes for you
+const NOSE_REACH := 2.56  # its nose ahead of its body centre, head low and forward at the bars (lion_v2)
+const NOSE_GAP := 0.35    # standing at the bars its nose stays this far short of them
+const REAR_IN := 1.6      # up on its hind legs its nose is this much further back (the pivot is the hind feet)
+const SLAM_GATHER := 0.3  # it draws back this far before it slams the bars...
+const SLAM_REACH := 0.05  # ...then surges in this much closer than it stands (the lunge clip throws
+                          # the head on another ~0.26 m: the nose just meets the bars)
+const REAR_REACH := 0.3   # up on its hind legs it leans in this much, forepaws on the bars
+const REAR_OFF := 0.6     # coming down it pushes off them this far (its head swings forward as it drops)
+# the forelegs, set on top of the clips (radians at the shoulder and the elbow; tuned with
+# tests/tools/cage_reach.gd so the paws meet the bars and the nose never goes through them)
+const CAGE_ARM_UP := 1.2  # reared at the bars: forelegs up and forward onto them
+const CAGE_ELBOW := -0.4
+const SWIPE_ARM := -1.4   # a swipe: the striking foreleg flung out at full reach
+const SWIPE_ELBOW := 0.4
+const RAKE_ARM_UP := 0.0  # raking down them (the rake clip): the clip's own reach, nothing added
+const RAKE_ELBOW := 0.0
+const CLAW_REACH := 0.0   # an overhead claw blow: it steps in this much, so the paw comes down on the bars
+
+## Where it stands to face you at the bars: on the side you're beyond, as close as its head lets it.
+func _barSpot(p, c: Dictionary) -> Vector2:
+	var near := NOSE_REACH + NOSE_GAP
+	var rx: float = p.pos.x - c.x
+	var rz: float = p.pos.z - c.z
+	var sx: float = signf(rx) * minf(c.hx, c.bx - near) if absf(rx) > c.bx else clampf(rx, -c.hx + 0.25, c.hx - 0.25)
+	var sz: float = signf(rz) * minf(c.hz, c.bz - near) if absf(rz) > c.bz else clampf(rz, -c.hz + 0.25, c.hz - 0.25)
+	return Vector2(c.x + sx, c.z + sz)
+
+func _furyStart() -> void:
+	furyN += 1
+	var r := randf()
+	fury = "slam" if (furyN == 1 or r < 0.15) else ("rear" if r < 0.35 else ("claw" if r < 0.9 else "swipe"))   # mostly its claws
+	furyT = 0.0; furyHits = 0; furySwipes = randi_range(2, 3)
+	knows = true
+	match fury:
+		"slam": _snarl(1.05, AudioEngine.MOOD_RAGE); jawT = 1.3; _play("lunge")
+		"rear": _snarl(1.0, AudioEngine.MOOD_RAGE); jawT = 2.2
+		"claw": _snarl(1.0, AudioEngine.MOOD_RAGE); jawT = 1.3; _play("claw_l" if randf() < 0.5 else "claw_r")
+		"swipe": _snarl(0.95, AudioEngine.MOOD_RAGE); jawT = 1.2; _play("swipe_l" if randf() < 0.5 else "swipe_r")
+
+func _furyStop() -> void:
+	fury = ""; furyT = 0.0; furyHits = 0; raking = false
+
+## You're right at the bars: it throws itself at them again and again. It hurls its whole weight
+## into them, rears up and rakes them with its claws, strikes down at them with a forepaw, or swipes
+## through them at you; between the
+## moves a breath, now and then a roar. Each blow that lands is an onCageStrike (main: the clang,
+## the bars shuddering, the shake).
+func _cageFury(dt: float, _p, dx: float, dz: float, edge: bool) -> void:
+	furyT += dt
+	turnToward(atan2(dx, dz), dt, 8)
+	posture = U.approach(posture, 1.0, dt * 6)
+	growlT = maxf(growlT, 1.0); cageRoarT -= dt
+	var done := false
+	match fury:
+		"slam":
+			# it draws back, gathering itself, hurls its weight into the bars and rebounds off them
+			if furyT < 0.3:
+				curSpeed = U.approach(curSpeed, 0.0, dt * 12); slamPush = U.approach(slamPush, -SLAM_GATHER, dt * 1.4)
+			elif furyT < 0.42:
+				curSpeed = 7.0; slamPush = SLAM_REACH
+			else:
+				curSpeed = U.approach(curSpeed, 0.0, dt * 20); slamPush = U.approach(slamPush, 0.0, dt * 1.2)
+			if furyHits == 0 and furyT >= 0.5: furyHits = 1; _hook("onCageStrike", ["slam", 1.0])
+			done = furyT >= 1.0
+		"rear":
+			# it springs up onto the bars, forepaws crashing onto them, then rakes down them (it
+			# leans on in as far as its head lets it; down again it drops back off them)
+			curSpeed = 3.0 if furyT < 1.6 else U.approach(curSpeed, 0.0, dt * 10)
+			slamPush = U.approach(slamPush, REAR_REACH, dt * 2) if furyT < 1.6 else U.approach(slamPush, -REAR_OFF, dt * 4)
+			rear = clampf(furyT / 0.3, 0.0, 1.0) if furyT < 1.9 else maxf(0.0, (2.2 - furyT) / 0.3)
+			if furyHits == 0 and furyT >= 0.3:
+				furyHits = 1; _hook("onCageStrike", ["rear", 0.85])
+			elif furyHits > 0 and furyT < 1.8 and furyT >= 0.5 + (furyHits - 1) * 0.26:
+				furyHits += 1; _hook("onCageStrike", ["rake", 0.3]); jawT = maxf(jawT, 0.6)
+				if furyHits == 3: _snarl(1.0, AudioEngine.MOOD_RAGE)
+			raking = furyT > 0.4 and furyT < 1.8
+			if furyT >= 2.2:
+				done = true; audio.thump(_P(pos), 0.45)   # down on all fours
+		"claw":
+			# it comes up off its forelegs, a paw cocked high, and brings it down on the bars with its
+			# whole weight, claws dragging down them; then the other paw
+			curSpeed = U.approach(curSpeed, 0.0, dt * 12) if furyT < 0.3 else 2.0
+			slamPush = U.approach(slamPush, CLAW_REACH, dt * 2)
+			if furyHits == 0 and furyT >= 0.42: furyHits = 1; _hook("onCageStrike", ["claw", 0.75])
+			elif furyHits == 1 and furyT >= 0.52: furyHits = 2; _hook("onCageStrike", ["rake", 0.35])
+			if furyT >= 1.0:
+				furySwipes -= 1
+				if furySwipes > 0 and edge:
+					furyT = 0.0; furyHits = 0
+					_play("claw_r" if act != "claw_r" else "claw_l")
+					if randf() < 0.6: _snarl(0.95, AudioEngine.MOOD_RAGE); jawT = 1.1
+				else: done = furyT >= 1.1
+		"swipe":
+			# paws through the bars at you, one side then the other (it presses in close to them)
+			curSpeed = 1.5
+			slamPush = U.approach(slamPush, 0.15, dt * 2)
+			if furyHits == 0 and furyT >= 0.43: furyHits = 1; _hook("onCageStrike", ["swipe", 0.6])
+			if furyT >= 0.9:
+				furySwipes -= 1
+				if furySwipes > 0 and edge:
+					furyT = 0.0; furyHits = 0
+					_play("swipe_r" if act != "swipe_r" else "swipe_l")
+					if randf() < 0.6: _snarl(0.9, AudioEngine.MOOD_RAGE); jawT = 1.0
+				else: done = true
+	if done:
+		_furyStop()
+		furyGap = U.rand(0.25, 0.8)
+		if cageRoarT <= 0 and randf() < 0.5:
+			# a roar into your face through the bars, then it goes again
+			cageRoarT = U.rand(7.0, 11.0); growlT = maxf(growlT, 2.5)
+			_roar(1.0, false); jawT = 2.6; roarPose = 2.8
 
 # It bounds onto low furniture in its way, and if you climb onto something to get away it
 # simply jumps up after you (a lion clears 2 m without trying).
@@ -1906,7 +2125,7 @@ func _animate(dt: float, p) -> void:
 	# body: lowered in the stalk, rocking spine in the gallop, rearing in the pounce
 	var bob := sin(gait * 2) * 0.06 if gallop else absf(sin(gait)) * 0.025 * (1.0 if sp > 0.05 else 0.0)
 	var breathe := sin(t * (9.0 if st == ST.TIRED else 2.0))
-	rearS = U.approach(rearS, rear if st == ST.LADDER else 0.0, dt * 5)
+	rearS = U.approach(rearS, rear if st in [ST.LADDER, ST.CAGED] else 0.0, dt * 5)
 	var rr := rearS
 	var scrab := sin(t * 22) * 0.25 if rr > 0.6 else 0.0
 	var torso: Node3D = m.torso
@@ -2107,10 +2326,11 @@ func _poseV2(dt: float, p, sp: float, c: float, rr: float) -> void:
 	var layers := []
 	var rem := 1.0
 	if killW > 0:
-		var kc := _killClip()
-		layers.append([kc[0], kc[1], killW]); rem -= killW
+		for kl in _killLayers(): layers.append([kl[0], kl[1], kl[2] * killW])
+		rem -= killW
 	var w := rr * rem
-	if w > 0: layers.append(["rear", t, w]); rem -= w
+	rakeS = U.approach(rakeS, 1.0 if raking else 0.0, dt * 6)
+	if w > 0: layers.append(["rear", t, w * (1 - rakeS)]); layers.append(["rake", t, w * rakeS]); rem -= w
 	w = actW * rem
 	if w > 0: layers.append([act, actT, w]); rem -= w
 	w = feedW * rem
@@ -2129,6 +2349,17 @@ func _poseV2(dt: float, p, sp: float, c: float, rr: float) -> void:
 	wrap.rotation.z = leanS
 	_turn(J.get("pelvis"), 0.0, -0.11 * bendS)
 	_turn(J.spine, 0.0, 0.17 * bendS, 0.04 * bendS)
+	# ---- reared against the cage bars: forelegs up and out onto them, raking down them in turn
+	if st == ST.CAGED and rr > 0.05:
+		for i in 2:
+			_turn(J.legs[i][0], lerpf(CAGE_ARM_UP, RAKE_ARM_UP, rakeS) * rr)
+			_turn(J.legs[i][1], lerpf(CAGE_ELBOW, RAKE_ELBOW, rakeS) * rr)
+	# ---- swiping at you through the bars: the striking foreleg flung out straight, at full reach
+	if st == ST.CAGED and (act == "swipe_l" or act == "swipe_r"):
+		var k := sin(clampf((actT - 0.15) / 0.5, 0.0, 1.0) * PI) * actW
+		var i := 0 if act == "swipe_l" else 1
+		_turn(J.legs[i][0], SWIPE_ARM * k)
+		_turn(J.legs[i][1], SWIPE_ELBOW * k)
 	# ---- head and eyes: locked on you whenever it knows where you are
 	var busy := maxf(feedW, rr)
 	var lookT := 0.0
@@ -2169,11 +2400,11 @@ func _poseV2(dt: float, p, sp: float, c: float, rr: float) -> void:
 	elif st == ST.MENACE: jaw = maxf(jaw, 0.28 + 0.1 * sin(t * 5))
 	elif st == ST.STALK and dist < 10: jaw = maxf(jaw, 0.18 + 0.06 * sin(t * 4))
 	elif st == ST.TIRED: jaw = maxf(jaw, 0.22 + 0.06 * sin(t * 9)) # panting
-	if act == "swipe_l" or act == "swipe_r" or act == "lunge": jaw = maxf(jaw, 0.75 * actW)
+	if _striking(): jaw = maxf(jaw, 0.75 * actW)
 	_turn(J.jaw, jaw)
 	# ---- eyes: locked on you when it stares; otherwise they dart from one thing to the next
 	var roarK := clampf(roarPose / 0.4, 0, 1) * clampf((2.8 - roarPose) / 0.35, 0, 1) if (roarPose > 0 and not kill) else 0.0
-	var striking := act == "swipe_l" or act == "swipe_r" or act == "lunge"
+	var striking := _striking()
 	var blinkNow := false
 	dartT -= dt
 	if dartT <= 0:

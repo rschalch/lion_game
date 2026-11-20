@@ -56,8 +56,10 @@ func _init(m) -> void:
 	_newRun()
 	var front: float = C.OPS.rect.maxZ   # the Operations front wall (north side of the west wing)
 	DOOR = {"f": C.OPS.f, "x": C.OPS.door.x, "z": front, "kx": C.OPS.door.x + 1.45, "kz": front + 0.18, "spot": {"x": C.OPS.door.x + 0.6, "z": front + 1.0}}
-	PLAQUE = {"f": C.GROUND, "x": -6.6, "z": 3.6}
-	POSTER = {"f": C.GROUND, "x": -6.6, "z": -3.6}
+	# outside the cage (bars at x = ±12) and off the stage (to x = -16.8), on the floor in front of
+	# it, facing the west wing: either side of the gate's line (z = 0), so the lion's way out is clear
+	PLAQUE = {"f": C.GROUND, "x": -17.4, "z": 3.6}
+	POSTER = {"f": C.GROUND, "x": -17.4, "z": -3.6}
 	SAFE = {"f": C.OPS.f, "x": C.OPS.rect.minX + 0.6, "z": C.OPS.rect.minZ + 5.5}
 	var L: Dictionary = C.LADDER
 	PUMP = {"f": C.TOP, "x": L.x + 2.25, "z": L.z + 6.6}
@@ -463,6 +465,8 @@ func hint(id: String, lv: int) -> String:
 func objective(step: int) -> String:
 	match step:
 		1:
+			# the map first: Ops is hard to find in the dark without it (it hangs by the main doors)
+			if not main.G.hasMap and not seen.has("door"): return "Take the <b>evacuation map</b> off the wall by the main doors — Ground Floor, west end."
 			if not seen.has("door"): return "Get into the <b>Operations Room</b> — Level 2, west wing (north side). The door has a keypad."
 			if readPlaque: return "Open the <b>Operations door</b>: the code is the opening date on the plaque, DDMM."
 			return "The door code is the mall's <b>opening date</b>. Read the <b>plaque</b> in the Grand Atrium, Ground Floor."

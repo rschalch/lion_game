@@ -1,0 +1,18 @@
+{
+  "out_dir": "tools/elevenlabs/audition/fall",
+  "defaults": {"tts": {"model": "eleven_v4"}},
+  "items": [
+    {"id": "fear_1_chris_scream", "kind": "tts", "voice": "iP95p4xoKVk53GoZ742B", "text": "[screaming, terrified] AAAAAAHHHH!"},
+    {"id": "fear_2_chris_no", "kind": "tts", "voice": "iP95p4xoKVk53GoZ742B", "text": "[panicked, falling, screaming] NOOOO— AAAHHH!"},
+    {"id": "fear_3_chris_gasp", "kind": "tts", "voice": "iP95p4xoKVk53GoZ742B", "text": "[sharp terrified gasp, then screaming] HHH— AAAAHHH!"},
+    {"id": "fear_4_sfx_scream", "kind": "sfx", "text": "A man screams in terror as he falls from a great height, a raw panicked scream, close and dry", "duration": 2.5, "prompt_influence": 0.6},
+    {"id": "pain_1_chris_agony", "kind": "tts", "voice": "iP95p4xoKVk53GoZ742B", "text": "[crying out in agony] AAARGH! [groaning in pain] Ahh... ahh..."},
+    {"id": "pain_2_chris_leg", "kind": "tts", "voice": "iP95p4xoKVk53GoZ742B", "text": "[screaming in pain] AAGH! [sobbing, groaning] Ugh... my leg..."},
+    {"id": "pain_3_chris_teeth", "kind": "tts", "voice": "iP95p4xoKVk53GoZ742B", "text": "[agonized groan, through clenched teeth] Nnngh... aaaghh..."},
+    {"id": "pain_4_sfx_cry", "kind": "sfx", "text": "A man hits the ground hard after a fall and cries out in sharp agony, then groans in pain, close and dry", "duration": 3.0, "prompt_influence": 0.6},
+    {"id": "crawl_1_chris_whimper", "kind": "tts", "voice": "iP95p4xoKVk53GoZ742B", "text": "[whimpering in pain, out of breath, quiet] Hh... hhnn... ah..."},
+    {"id": "crawl_2_chris_comeon", "kind": "tts", "voice": "iP95p4xoKVk53GoZ742B", "text": "[pained, gritting teeth, whispering] Nngh... come on... come on..."},
+    {"id": "crawl_3_chris_breath", "kind": "tts", "voice": "iP95p4xoKVk53GoZ742B", "text": "[strained, hurt breathing, quiet] Hhh... ahh... hhh..."},
+    {"id": "crawl_4_chris_hurts", "kind": "tts", "voice": "iP95p4xoKVk53GoZ742B", "text": "[whispering, in pain, trembling] Oh god... it hurts... keep moving..."}
+  ]
+}

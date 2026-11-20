@@ -21,6 +21,10 @@ func run(root, args):
 		"charge_face": [Lion.ST.CHARGE, 8.5, 0.0, 1.5, true, {}],
 		"roar": [Lion.ST.WANDER, 0.0, 0.0, 1.3, false, {"roar": true}], "roar_face": [Lion.ST.WANDER, 0.0, 0.0, 1.3, true, {"roar": true}],
 		"swipe": [Lion.ST.MENACE, 0.0, 0.3, 0.31, false, {"act": "swipe_r", "pre": 1.5}], "lunge": [Lion.ST.CAGED, 0.0, 0.0, 0.38, false, {"act": "lunge", "pre": 1.5}],
+		"claw_up": [Lion.ST.MENACE, 0.0, 0.3, 0.31, false, {"act": "claw_r", "pre": 1.5}], "claw_hit": [Lion.ST.MENACE, 0.0, 0.3, 0.42, false, {"act": "claw_r", "pre": 1.5}],
+		"claw_rip": [Lion.ST.MENACE, 0.0, 0.3, 0.54, false, {"act": "claw_r", "pre": 1.5}],
+		"rake": [Lion.ST.LADDER, 0.0, 0.0, 1.5, false, {"rear": 1.0, "rake": true}],
+		"maul": [Lion.ST.KILL, 0.0, 0.0, 1.35, false, {"leap": 4.3, "pre": 0.5}], "kill_claw": [Lion.ST.KILL, 0.0, 0.0, 0.33, false, {"leap": 2.6, "pre": 0.5, "slow": true}],
 		"kill": [Lion.ST.KILL, 0.0, 0.0, 0.3, false, {"leap": 4.3, "pre": 0.5}], "kill_victim": [Lion.ST.KILL, 0.0, 0.0, 0.22, false, {"leap": 4.3, "pre": 0.5, "victim": true}],
 		"kill_land": [Lion.ST.KILL, 0.0, 0.0, 1.0, false, {"leap": 4.3, "pre": 0.5}],
 		"feed": [Lion.ST.FEED, 0.0, 0.85, 2.5, false, {}], "rear": [Lion.ST.LADDER, 0.0, 0.0, 1.5, false, {"rear": 1.0}],
@@ -48,15 +52,16 @@ func run(root, args):
 		var n := int((s[3] + pre) * 60)
 		for i in n:
 			if i == int(pre * 60):
-				if X.has("leap"): lion.player = player; lion.curSpeed = 8.0; lion.setState(s[0])
+				if X.has("leap"): lion.player = player; lion.curSpeed = 0.0 if X.get("slow", false) else 8.0; lion.setState(s[0])
 				else: lion.state = s[0]; lion.stateTime = 0.0
 				if X.has("act"): lion._play(X.act)
 				if X.get("roar", false): lion.roarPose = 2.8; lion.jawT = 2.6
 				if X.get("growl", false): lion.jawT = 1.0
 			lion.eyeShine = X.get("shine", 0.0)
 			if i >= int(pre * 60) and not X.has("leap"): lion.curSpeed = s[1]; lion.posture = s[2]
-			elif i < int(pre * 60) and X.has("leap"): lion.curSpeed = 8.0
+			elif i < int(pre * 60) and X.has("leap"): lion.curSpeed = 0.0 if X.get("slow", false) else 8.0
 			if X.has("rear"): lion.rear = X.rear
+			lion.raking = X.get("rake", false)
 			if X.get("blink", false) and i == n - 5: lion.blinkT = 0.0
 			lion.dist = lion.pos.distance_to(player.pos); lion.player = player
 			lion.animateOnly(1.0 / 60, player)
